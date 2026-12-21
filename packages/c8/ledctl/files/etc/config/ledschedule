@@ -1,6 +1,8 @@
 config ledschedule 'main'
 	# 是否启用定时熄灯（0 = 完全不干预 LED）
 	option enabled '1'
+	# 永久关闭所有面板灯（参考原厂 Mwrt/NROS 的“永久关闭灯光”）；1=永久关，ledctl auto 可恢复
+	option permanent_off '0'
 	# 关灯时段（本地时间 HH:MM，支持跨零点，如 22:30 -> 07:00）
 	option off_start '00:00'
 	option off_end '06:00'

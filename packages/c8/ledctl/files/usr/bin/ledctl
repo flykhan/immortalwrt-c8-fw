@@ -39,6 +39,7 @@ STATE=/var/run/ledschedule.state
 
 # ---- 默认值（可被 /etc/config/ledschedule 覆盖）----
 ENABLED=1
+PERMANENT_OFF=0
 OFF_START=00:00
 OFF_END=06:00
 # 最长休眠上限（秒）：0 = 完全不限（纯事件驱动）；见文件头的调度模型
@@ -67,6 +68,7 @@ load_config() {
 	fi
 	config_load ledschedule
 	config_get_bool ENABLED   main enabled        "$ENABLED"
+	config_get_bool PERMANENT_OFF main permanent_off "$PERMANENT_OFF"
 	config_get OFF_START      main off_start      "$OFF_START"
 	config_get OFF_END        main off_end        "$OFF_END"
 	config_get INTERVAL       main interval       "$INTERVAL"
@@ -346,7 +348,9 @@ cmd_status() {
 	printf '服务开关   : %s   最长休眠 %ss   手动覆盖上限 %s 分钟\n' \
 		"$([ "$ENABLED" = 1 ] && echo enabled || echo disabled)" "$MAX_SLEEP" "$MANUAL_HOLD"
 	m=$(state_get mode); [ -z "$m" ] && m=auto
-	if [ "$m" = manual ] && manual_active; then
+	if [ "$PERMANENT_OFF" = "1" ]; then
+		printf '当前模式   : permanent-off（永久关闭灯光；ledctl auto 可恢复）\n'
+	elif [ "$m" = manual ] && manual_active; then
 		printf '当前模式   : manual（手动覆盖中，%s 到期）\n' "$(date -d "@$(state_get hold_until)" '+%F %T' 2>/dev/null || echo "epoch $(state_get hold_until)")"
 	else
 		printf '当前模式   : auto（按时段自动执行）\n'
@@ -399,10 +403,10 @@ cmd_apply() {
 	cur=$(leds_state)
 	if [ "$want" = off ] && [ "$cur" != off ]; then
 		led_off
-		log "关灯（$([ "$2" = manual ] && echo 手动 || echo 定时)）"
+		log "关灯（$([ "$2" = manual ] && echo 手动 || { [ "$2" = permanent ] && echo 永久 || echo 定时; })）"
 	elif [ "$want" = on ] && [ "$cur" = off ]; then
 		led_on
-		log "开灯（$([ "$2" = manual ] && echo 手动 || echo 定时)）"
+		log "开灯（$([ "$2" = manual ] && echo 手动 || { [ "$2" = permanent ] && echo 永久 || echo 定时; })）"
 	else
 		[ "$2" = manual ] && log "已经是 $want 状态，无需改动"
 	fi
@@ -446,6 +450,12 @@ cmd_daemon() {
 				log "手动覆盖生效中，暂停自动切换（$([ -n "$(state_get hold_until)" ] && date -d "@$(state_get hold_until)" '+%F %T' 2>/dev/null || echo "epoch $(state_get hold_until)") 到期）"
 				manual_was=1
 			fi
+		elif [ "$PERMANENT_OFF" = "1" ]; then
+			manual_was=
+			if [ "$last_want" != permanent ]; then
+				cmd_apply off permanent
+				last_want=permanent
+			fi
 		else
 			if [ "$manual_was" = 1 ]; then
 				log "手动覆盖结束，恢复自动切换"
@@ -475,7 +485,33 @@ case "${1:-status}" in
 	restore)  state_set auto 0; cmd_apply "$(in_off_window && echo off || echo on)" auto ;;
 	off)      cmd_apply off manual; state_set manual "$(hold_expiry)"; sync_daemon ;;
 	on)       cmd_apply on  manual; state_set manual "$(hold_expiry)"; sync_daemon ;;
-	auto)     state_set auto 0; log "取消手动覆盖，回到自动"; cmd_apply "$(in_off_window && echo off || echo on)" auto; sync_daemon ;;
+	auto)
+		uci -q set ledschedule.main.permanent_off='0' 2>/dev/null || true
+		uci -q commit ledschedule 2>/dev/null || true
+		PERMANENT_OFF=0
+		state_set auto 0
+		log "取消手动/永久关闭，回到自动定时"
+		cmd_apply "$(in_off_window && echo off || echo on)" auto
+		sync_daemon
+		;;
+	permanent-off)
+		uci -q set ledschedule.main.permanent_off='1' 2>/dev/null || true
+		uci -q commit ledschedule 2>/dev/null || true
+		PERMANENT_OFF=1
+		state_set auto 0
+		cmd_apply off permanent
+		log "已永久关闭所有面板灯光（重启仍保持；ledctl auto 可恢复）"
+		sync_daemon
+		;;
+	permanent-on)
+		uci -q set ledschedule.main.permanent_off='0' 2>/dev/null || true
+		uci -q commit ledschedule 2>/dev/null || true
+		PERMANENT_OFF=0
+		state_set auto 0
+		log "已取消永久关闭，恢复自动定时"
+		cmd_apply "$(in_off_window && echo off || echo on)" auto
+		sync_daemon
+		;;
 	toggle)   if [ "$(build_led_list; leds_state)" = off ]; then
 			cmd_apply on manual; state_set manual "$(hold_expiry)"
 		else
@@ -487,10 +523,14 @@ case "${1:-status}" in
 		用法:
 		  ledctl [status]   时段 / 模式 / 每个 LED 的当前状态
 		  ledctl schedule   熄灯时段与当前应处状态
-		  ledctl off        立刻关灯（手动覆盖）
-		  ledctl on         立刻开灯（手动覆盖）
-		  ledctl toggle     开/关切换
-		  ledctl auto       取消手动覆盖，立即按时段执行
+			  ledctl off        立刻关灯（手动覆盖）
+			  ledctl on         立刻开灯（手动覆盖）
+			  ledctl toggle     开/关切换
+			  ledctl auto       取消手动/永久关闭，立即按时段执行
+			  ledctl permanent-off
+			                   永久关闭所有面板灯光（重启保持）
+			  ledctl permanent-on
+			                   取消永久关闭，回到自动定时
 		  ledctl blink [led名] [秒数]
 		                   让某个（默认全部）LED 快速闪烁，用来识别面板灯
 		  ledctl daemon     前台常驻（procd 拉起）

@@ -57,8 +57,11 @@ DTS 里已有 `pwm-fan` 节点（`pwmchip0/pwm0`，25 kHz），但 `cpu-thermal`
 ```sh
 fanctl status     # 模式 / CPU 温度 / 当前占空比 / 风扇供电 / 目标档位
 fanctl curve      # 查看生效曲线
-fanctl set 80     # 手动打到 80%（下一个温控循环会按曲线纠正）
-fanctl auto       # 立刻交回自动温控（按当前温度设一次，之后由守护进程接管）
+fanctl mode smart # 原厂 Mwrt 风格智能温控（>85C 100%、>60C 90%、>50C 75%、其余 50%）
+fanctl mode 0     # 静音 50%；mode 1=75%；mode 2=90%；mode 3=100%
+fanctl mode off   # 关闭风扇供电（fan-hw=0、pwm=0；高温环境慎用）
+fanctl set 80     # 手动固定 80%（持久化 mode=manual，守护进程按此保持）
+fanctl auto       # 交回自动曲线温控（持久化 mode=auto）
 # 改配置（两种方式，都会原地重载、pid 不变）：
 #   a) LuCI 页面改 → Save & Apply（内部调 /sbin/reload_config）
 #   b) 命令行：commit 后跑 /sbin/reload_config（只 commit 不发事件，见 RFC-002 §3.5）
@@ -67,7 +70,10 @@ uci set fancontrol.main.interval='5' && uci commit fancontrol
 logread -e fanctl        # 应看到 “配置已重载：interval=5s ...”，且进程 pid 不变
 ```
 
-LuCI 里也预置了三个「风扇」快捷命令（`luci-app-commands` → 系统 → 命令）。
+LuCI：内置蜂窝/模组设定 → **LED/风扇** 页签提供原厂风格按钮（智能/自动曲线/
+静音/低速/常规/狂躁/关闭）；`luci-app-commands` 里也保留了快捷命令。
+注意：原厂 NROS/Mwrt 的智能温控可切模组温度，当前 `fanctl` 智能模式仍用
+CPU `thermal_zone0`；手动档位会持久化到 UCI，重启后保持。
 
 > **后续修法（需重新构建并实机验证）**：给 `cpu-thermal` 的 `cooling-maps` 增加风扇
 > `cooling-device = <&fan ...>`，并把 `kernel_driver` 改成 `yield` 即可交回内核 governor；
@@ -138,7 +144,9 @@ ledctl status      # 时段 / 模式 / 每个 LED 的 trigger、brightness、恢
 ledctl schedule    # 只看熄灯时段与当前应处状态
 ledctl off         # 立刻关灯（手动覆盖）
 ledctl on          # 立刻开灯（手动覆盖）
-ledctl auto        # 取消手动覆盖，立即按时段执行
+ledctl auto        # 取消手动覆盖/永久关闭，立即按时段执行
+ledctl permanent-off   # 永久关闭所有面板灯（写入 UCI，重启保持；原厂 Mwrt 同款）
+ledctl permanent-on    # 取消永久关闭
 ledctl toggle
 ledctl blink blue:power 20   # 让某颗灯闪 20 s，用来辨认面板上到底是哪一颗
 
@@ -152,7 +160,8 @@ logread -e ledctl            # 应看到 “已重载：22:30-07:00 关灯 ...�
 默认 60 分钟；`manual_hold=0` 表示保持到下一个时段边界。
 
 时段支持跨零点（`option off_start '22:30'` + `option off_end '07:00'`）；
-`off_start == off_end` 视为关闭该功能。LuCI 里也预置了 4 条「LED」快捷命令。
+`off_start == off_end` 视为关闭该功能。LuCI 的内置蜂窝/模组设定 → **LED/风扇**
+页签也提供临时关灯/开灯/恢复自动/永久关闭按钮，对应原厂 Mwrt 的“LED/风扇”页签。
 
 ### 关于网口（RJ45）LED
 
@@ -168,8 +177,13 @@ logread -e ledctl            # 应看到 “已重载：22:30-07:00 关灯 ...�
 会扫描 `/sys/class/leds` 中名字或 `device_name` 匹配 `lan*/wan*/eth*` 的灯，将来 DTS + 内核
 补齐后无需改配置就会自动纳入熄灯范围（现在为空操作）。
 
-> 若要真正控制网口灯，需要：给 `switch@1f` 加 `leds` 子节点（`led@0/1/2` + `color`/`function`）
-> 并确认内核带 MT7530 LED 支持，然后重新构建刷机验证。
+补充对照：原厂 NROS / Mwrt 也只控制 **4 颗面板 GPIO 灯**（`hc:blue:status/cmode4/cmode5/wifi`），
+两家 DTB 的 `switch@1f` 都没有 `leds` 子节点，原厂固件也没有 MT7531 端口灯控制命令；
+它们的“灯光控制”同样是面板灯全开/全关/定时/恢复，不是每个 RJ45 口的灯。
+
+> 若要真正控制 RJ45 网口灯：仅在 `switch@1f` 加 `leds` 子节点不够——当前 6.12 内核的
+> `mt7530.c` 只对 MT7530 做 LED GPIO/leds 初始化，MT7531 不走这段，需要补 MT7531 LED
+> 驱动或做寄存器级控制并实机验证。
 
 
 ---

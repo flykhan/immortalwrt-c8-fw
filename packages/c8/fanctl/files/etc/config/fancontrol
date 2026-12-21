@@ -1,4 +1,8 @@
 config fancontrol 'main'
+	# 控制模式：auto=温度曲线（默认）；smart=原厂 Mwrt 阈值模式；
+	#           0/1/2/3=静音50%/低速75%/常规90%/狂躁100%；off=断电；manual=固定 manual_duty
+	option mode 'auto'
+	option manual_duty '60'
 	# userspace 温控轮询间隔（秒）
 	option interval '10'
 	# CPU 温度源（毫摄氏度）

@@ -63,6 +63,6 @@ service_triggers() {
 
 stop_service() {
 	# 退出温控时把风扇停在"安全档"，避免停服务后风扇全速/停转
-	[ -x /usr/bin/fanctl ] && /usr/bin/fanctl set 60 >/dev/null 2>&1
+	[ -x /usr/bin/fanctl ] && /usr/bin/fanctl raw 60 >/dev/null 2>&1
 	logger -t fancontrol "已停止，风扇置于 60% 安全档"
 }

@@ -22,8 +22,12 @@
 # 用法：
 #   fanctl daemon        前台常驻温控循环（由 /etc/init.d/fancontrol 经 procd 拉起）
 #   fanctl status        打印温度 / 占空比 / 风扇供电 / 控制模式
-#   fanctl set <pct>     手动设置占空比（1-100，下次温控循环会被纠正）
-#   fanctl auto          交回自动温控（立即按曲线设一次）
+#   fanctl mode <m>      切换控制模式：auto / smart / off / 0 / 1 / 2 / 3 / manual
+#   fanctl smart         原厂 Mwrt 风格智能温控（>85C 100%，>60C 90%，>50C 75%，其余 50%）
+#   fanctl 0|1|2|3       原厂档位：静音 50% / 低速 75% / 常规 90% / 狂躁 100%
+#   fanctl off           关闭风扇供电（fan-hw=0，pwm=0）
+#   fanctl set <pct>     手动固定占空比（0-100，持久化到 mode=manual）
+#   fanctl auto          交回自动曲线温控
 #   fanctl temp          只打印 CPU 温度（摄氏度）
 #   fanctl curve         打印当前生效的温度-转速曲线
 #
@@ -45,6 +49,8 @@ FORCE_MAX_TEMP=95000     # 超过则立即 100%
 FAN_POWER_GPIO=/sys/class/gpio/fan-hw/value
 # 内核 pwmfan 驱动占了 pwm0 时：hwmon=改走 hwmon/pwm1 继续控温；yield=让位给内核
 KERNEL_DRIVER=hwmon
+MODE=auto
+MANUAL_DUTY=60
 # 运行期解析结果
 PWM_MODE=                # sysfs | hwmon | yield | none
 PWM_NODE=                # 实际写入的节点
@@ -80,6 +86,8 @@ load_config() {
 	config_get FAN_POWER_GPIO main fan_power_gpio  "$FAN_POWER_GPIO"
 	config_get KERNEL_DRIVER  main kernel_driver   "$KERNEL_DRIVER"
 	config_get CURVE          main curve           "$CURVE"
+	config_get MODE           main mode            "$MODE"
+	config_get MANUAL_DUTY    main manual_duty     "$MANUAL_DUTY"
 
 	# 避免 "08"/"09" 在 $(( )) 里被当八进制
 	PERIOD_NS=$(dec "$PERIOD_NS")
@@ -89,6 +97,11 @@ load_config() {
 	HYSTERESIS=$(dec "$HYSTERESIS")
 	DOWN_STEP=$(dec "$DOWN_STEP")
 	FORCE_MAX_TEMP=$(dec "$FORCE_MAX_TEMP")
+	MANUAL_DUTY=$(dec "$MANUAL_DUTY")
+	case "$MODE" in
+		auto|smart|off|0|1|2|3|manual) ;;
+		*) MODE=auto ;;
+	esac
 }
 
 # 内核 pwmfan 驱动是否已接管（接管后 pwm0 被驱动独占，我们不能再写）
@@ -124,8 +137,12 @@ read_temp() {
 }
 
 ensure_fan_power() {
+	fan_power_set 1
+}
+
+fan_power_set() {
 	[ -w "$FAN_POWER_GPIO" ] || return 0
-	[ "$(cat "$FAN_POWER_GPIO" 2>/dev/null)" = "1" ] || echo 1 > "$FAN_POWER_GPIO" 2>/dev/null
+	[ "$(cat "$FAN_POWER_GPIO" 2>/dev/null)" = "$1" ] || echo "$1" > "$FAN_POWER_GPIO" 2>/dev/null
 	return 0
 }
 
@@ -259,10 +276,86 @@ cmd_status() {
 		printf 'pwm duty   : (pwm0 未就绪)\n'
 	fi
 	printf 'fan power  : gpio %s\n' "${pwr:-?}"
+	case "$MODE" in
+		auto)   mode_label="自动曲线" ;;
+		smart)  mode_label="智能温控（原厂阈值）" ;;
+		off)    mode_label="关闭（fan-hw=0）" ;;
+		0)      mode_label="静音档（50%）" ;;
+		1)      mode_label="低速档（75%）" ;;
+		2)      mode_label="常规档（90%）" ;;
+		3)      mode_label="狂躁档（100%）" ;;
+		manual) mode_label="手动固定 ${MANUAL_DUTY}%" ;;
+	esac
+	printf 'control    : %s\n' "$mode_label"
 	if [ -s "$STATE" ]; then
 		printf 'last tick  : %s\n' "$(cat "$STATE")"
 	fi
-	[ -n "$t" ] && printf 'target duty: %s%%\n' "$(clamp_duty "$(duty_for_temp "$t")")"
+	case "$MODE" in
+		auto)   [ -n "$t" ] && printf 'target duty: %s%%\n' "$(clamp_duty "$(duty_for_temp "$t")")" ;;
+		smart)  [ -n "$t" ] && printf 'target duty: %s%%\n' "$(smart_duty_for_temp "$t")" ;;
+		off)    printf 'target duty: 0%%\n' ;;
+		0)      printf 'target duty: 50%%\n' ;;
+		1)      printf 'target duty: 75%%\n' ;;
+		2)      printf 'target duty: 90%%\n' ;;
+		3)      printf 'target duty: 100%%\n' ;;
+		manual) printf 'target duty: %s%%\n' "$MANUAL_DUTY" ;;
+	esac
+}
+
+smart_duty_for_temp() {
+	t=$1
+	if [ "$t" -gt 85000 ]; then echo 100
+	elif [ "$t" -gt 60000 ]; then echo 90
+	elif [ "$t" -gt 50000 ]; then echo 75
+	else echo 50
+	fi
+}
+
+save_mode() {
+	uci -q set fancontrol.main.mode="$1" 2>/dev/null || return 1
+	if [ -n "${2:-}" ]; then
+		uci -q set fancontrol.main.manual_duty="$2" 2>/dev/null || true
+	fi
+	uci -q commit fancontrol 2>/dev/null || true
+	/etc/init.d/fancontrol reload >/dev/null 2>&1 || true
+	return 0
+}
+
+apply_now() {
+	resolve_pwm
+	case "$PWM_MODE" in
+		none)  return 1 ;;
+		yield) return 0 ;;
+	esac
+	ensure_pwm || return 1
+	case "$MODE" in
+		off)
+			fan_power_set 0
+			set_duty_pct 0
+			return $?
+			;;
+	esac
+	ensure_fan_power
+	case "$MODE" in
+		auto)
+			t=$(read_temp) || { set_duty_pct "$MAX_DUTY"; return 0; }
+			set_duty_pct "$(clamp_duty "$(duty_for_temp "$t")")"
+			;;
+		smart)
+			t=$(read_temp) || t=95000
+			set_duty_pct "$(smart_duty_for_temp "$t")"
+			;;
+		0) set_duty_pct 50 ;;
+		1) set_duty_pct 75 ;;
+		2) set_duty_pct 90 ;;
+		3) set_duty_pct 100 ;;
+		manual)
+			d=$MANUAL_DUTY
+			[ "$d" -lt 0 ] && d=0
+			[ "$d" -gt 100 ] && d=100
+			set_duty_pct "$d"
+			;;
+	esac
 }
 
 cmd_curve() {
@@ -289,7 +382,7 @@ cmd_daemon() {
 	ensure_fan_power
 
 	cur=$(read_duty_pct)
-	log "温控启动 mode=$PWM_MODE interval=${INTERVAL}s min=${MIN_DUTY}% max=${MAX_DUTY}% 起始=${cur}%"
+	log "温控启动 mode=$PWM_MODE control=${MODE} interval=${INTERVAL}s min=${MIN_DUTY}% max=${MAX_DUTY}% 起始=${cur}%"
 
 	# HUP：uci 变更（procd 触发器）→ 原地重读配置，不重启进程、不断温控
 	# TERM/INT：收掉后台 sleep 子进程后退出，避免留下孤儿
@@ -302,7 +395,7 @@ cmd_daemon() {
 		if [ "$reload_wanted" = "1" ]; then
 			reload_wanted=0
 			load_config
-			log "配置已重载：interval=${INTERVAL}s min=${MIN_DUTY}% max=${MAX_DUTY}% hysteresis=${HYSTERESIS} down_step=${DOWN_STEP} force_max=${FORCE_MAX_TEMP}"
+			log "配置已重载：control=${MODE} interval=${INTERVAL}s min=${MIN_DUTY}% max=${MAX_DUTY}% hysteresis=${HYSTERESIS} down_step=${DOWN_STEP} force_max=${FORCE_MAX_TEMP}"
 		fi
 		# 每个 tick 重解析：内核 pwmfan 驱动可能中途上线/下线
 		resolve_pwm
@@ -310,29 +403,67 @@ cmd_daemon() {
 			yield) log "检测到内核 pwmfan 并配置为让位，fanctl 退出"; return 0 ;;
 			none)  log "PWM 通路失效（既无 pwm0 也无 pwmfan/pwm1），fanctl 退出"; return 1 ;;
 		esac
-		ensure_fan_power
-		if ! t=$(read_temp); then
-			# 温度读不到：宁可信其热，拉满并告警，不要静默失控
-			want=$MAX_DUTY
-			reason="温度读取失败，保守拉满"
-		elif [ "$t" -ge "$FORCE_MAX_TEMP" ]; then
-			want=$MAX_DUTY
-			reason="温度越过 $((FORCE_MAX_TEMP / 1000))C 硬阈值"
-		else
-			want=$(duty_for_temp "$t")
-			# 迟滞：只有当"温度+迟滞"对应的档位都低于当前档位时才允许降速
-			down=$(duty_for_temp $(( t + HYSTERESIS )))
-			if [ "$want" -lt "$cur" ] && [ "$down" -ge "$cur" ]; then
-				want=$cur
-			fi
-			# 降速限幅
-			if [ "$want" -lt "$cur" ]; then
-				lim=$(( cur - DOWN_STEP ))
-				[ "$want" -lt "$lim" ] && want=$lim
-			fi
-			reason=
-		fi
-		want=$(clamp_duty "$want")
+		case "$MODE" in
+			off)
+				fan_power_set 0
+				want=0
+				t=
+				reason="手动关闭风扇供电"
+				;;
+			auto)
+				ensure_fan_power
+				if ! t=$(read_temp); then
+					# 温度读不到：宁可信其热，拉满并告警，不要静默失控
+					want=$MAX_DUTY
+					reason="温度读取失败，保守拉满"
+				elif [ "$t" -ge "$FORCE_MAX_TEMP" ]; then
+					want=$MAX_DUTY
+					reason="温度越过 $((FORCE_MAX_TEMP / 1000))C 硬阈值"
+				else
+					want=$(duty_for_temp "$t")
+					# 迟滞：只有当"温度+迟滞"对应的档位都低于当前档位时才允许降速
+					down=$(duty_for_temp $(( t + HYSTERESIS )))
+					if [ "$want" -lt "$cur" ] && [ "$down" -ge "$cur" ]; then
+						want=$cur
+					fi
+					# 降速限幅
+					if [ "$want" -lt "$cur" ]; then
+						lim=$(( cur - DOWN_STEP ))
+						[ "$want" -lt "$lim" ] && want=$lim
+					fi
+					reason=
+				fi
+				want=$(clamp_duty "$want")
+				;;
+			smart)
+				ensure_fan_power
+				if ! t=$(read_temp); then
+					want=$MAX_DUTY
+					reason="温度读取失败，智能模式拉满"
+				else
+					want=$(smart_duty_for_temp "$t")
+					reason="智能温控"
+				fi
+				;;
+			0|1|2|3)
+				ensure_fan_power
+				t=$(read_temp) || t=
+				case "$MODE" in
+					0) want=50; reason="静音档" ;;
+					1) want=75; reason="低速档" ;;
+					2) want=90; reason="常规档" ;;
+					3) want=100; reason="狂躁档" ;;
+				esac
+				;;
+			manual)
+				ensure_fan_power
+				t=$(read_temp) || t=
+				want=$MANUAL_DUTY
+				[ "$want" -lt 0 ] && want=0
+				[ "$want" -gt 100 ] && want=100
+				reason="手动固定"
+				;;
+		esac
 
 		if [ "$want" != "$cur" ]; then
 			if set_duty_pct "$want"; then
@@ -346,7 +477,7 @@ cmd_daemon() {
 				log "写入 $PWM_NODE 失败（want=${want}%），保持 ${cur}%"
 			fi
 		fi
-		echo "temp=${t:-na}md duty=${cur}%" > "$STATE" 2>/dev/null
+		echo "control=${MODE} temp=${t:-na}md duty=${cur}%" > "$STATE" 2>/dev/null
 		sleep_int "$INTERVAL"
 	done
 }
@@ -363,45 +494,51 @@ case "${1:-status}" in
 	set)
 		pct=${2:-}
 		case "$pct" in
-			''|*[!0-9]*) echo "用法: fanctl set <1-100>" >&2; exit 1 ;;
+			''|*[!0-9]*) echo "用法: fanctl set <0-100>" >&2; exit 1 ;;
 		esac
 		pct=$(dec "$pct")
-		resolve_pwm
-		case "$PWM_MODE" in
-			none)  echo "PWM 通路不可用（pwm0 与 pwmfan/pwm1 都没有）" >&2; exit 1 ;;
-			yield) echo "kernel_driver=yield，内核 driver 接管中，未手动设置" >&2; exit 1 ;;
-		esac
-		ensure_pwm || { echo "pwm0 不可用" >&2; exit 1; }
-		ensure_fan_power
-		set_duty_pct "$pct" || { echo "写入失败" >&2; exit 1; }
-		log "手动设置 duty=${pct}%"
+		[ "$pct" -gt 100 ] && pct=100
+		save_mode manual "$pct" || { echo "写入 fancontrol 配置失败" >&2; exit 1; }
+		MODE=manual; MANUAL_DUTY=$pct
+		apply_now || { echo "写入 PWM 失败" >&2; exit 1; }
+		log "手动固定 duty=${pct}%（持久化 mode=manual）"
 		cmd_status
 		;;
-	auto)
-		# 手动调速后交回曲线：立即按当前温度设一次，后续由守护进程接管
-		resolve_pwm
-		case "$PWM_MODE" in
-			none)  echo "PWM 通路不可用（pwm0 与 pwmfan/pwm1 都没有）" >&2; exit 1 ;;
-			yield) echo "kernel_driver=yield，内核 driver 接管中，无需操作" >&2; exit 1 ;;
+	mode|smart|auto|off|0|1|2|3)
+		m=${1}
+		[ "$m" = "mode" ] && m=${2:-}
+		case "$m" in
+			auto|smart|off|0|1|2|3|manual) ;;
+			*) echo "无效模式：$m（可用 auto/smart/off/0/1/2/3/manual）" >&2; exit 1 ;;
 		esac
-		t=$(read_temp) || { echo "读取温度失败：$TEMP_ZONE" >&2; exit 1; }
-		want=$(clamp_duty "$(duty_for_temp "$t")")
-		if set_duty_pct "$want"; then
-			log "交回自动温控：按曲线立即设到 ${want}%（temp=$t）"
-		else
-			echo "写入 $PWM_NODE 失败" >&2; exit 1
-		fi
+		save_mode "$m" || { echo "写入 fancontrol 配置失败" >&2; exit 1; }
+		MODE=$m
+		apply_now || { echo "写入 PWM 失败（kernel_driver=yield 时由内核接管）" >&2; exit 1; }
+		log "切换控制模式 control=$m"
 		cmd_status
+		;;
+	raw)
+		# 仅运行期写占空比，不修改持久化配置（init 停服务兜底用）
+		pct=${2:-60}
+		resolve_pwm
+		case "$PWM_MODE" in none) exit 1 ;; yield) exit 0 ;; esac
+		ensure_pwm || exit 1
+		ensure_fan_power
+		set_duty_pct "$pct" || exit 1
 		;;
 	*)
 		cat >&2 <<-'EOF'
 		用法:
-		  fanctl [status]     打印温度 / 占空比 / 风扇供电 / 控制模式
-		  fanctl curve        打印当前生效的温度-转速曲线
-		  fanctl temp         只打印 CPU 温度（摄氏度）
-		  fanctl set <1-100>  手动设置占空比（下次温控循环会被曲线纠正）
-		  fanctl auto         交回自动温控（立即按曲线设一次）
-		  fanctl daemon       前台常驻温控循环（由 procd 拉起）
+		  fanctl [status]       打印温度 / 占空比 / 控制模式
+		  fanctl mode <m>       切换控制模式：auto/smart/off/0/1/2/3
+		  fanctl smart          原厂智能温控（>85C 100%，>60C 90%，>50C 75%，其余 50%）
+		  fanctl 0|1|2|3        静音 50% / 低速 75% / 常规 90% / 狂躁 100%
+		  fanctl off            关闭风扇供电（fan-hw=0，pwm=0）
+		  fanctl set <0-100>    手动固定占空比（持久化 mode=manual）
+		  fanctl auto           交回自动曲线温控
+		  fanctl curve          打印温度-转速曲线
+		  fanctl temp           只打印 CPU 温度
+		  fanctl daemon         前台常驻温控循环（由 procd 拉起）
 		EOF
 		exit 1
 		;;
