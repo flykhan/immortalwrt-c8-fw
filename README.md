@@ -4,6 +4,18 @@
 本仓库保存构建所需的一切：构建配置（`.config`）、机型补丁（`patches/`）、
 首启默认值（`files/`）与本地软件包（`packages/`）。产物是可直接 `sysupgrade` 的整机固件。
 
+## 资源 / 参考
+
+- 完整资源导航、下载方式与构建说明见 **[`resources/README.md`](resources/README.md)**。
+- 固件产物从本仓库 **[Releases](https://github.com/flykhan/immortalwrt-c8-fw/releases)** 下载；
+  手动触发 **OpenWrt Builder** 工作流构建后会自动发布。截至 2026-12-21，最新公开
+  Release 为 `2026.12.21-1919`（构建于 `790a94f`）。
+- 固件能力、刷机/回滚与 MT5700 限制参考 [`resources/firmware-notes.md`](resources/firmware-notes.md)。
+- Linux 6.12.118 / MTK 全套驱动私有实验分支的构建缓存（约 4.2 GB）仅保存在本地与网盘：
+  说明见 [`resources/build-cache/README.md`](resources/build-cache/README.md)，校验和见
+  [`resources/build-cache/SHA256SUMS`](resources/build-cache/SHA256SUMS)。因体积与许可限制，
+  缓存、实验固件及 MTK 私有驱动二进制均不进入公开仓库。
+
 ## 设备
 
 | 项 | 值 |
@@ -44,18 +56,24 @@
 |---|---|
 | 系统 / LuCI | `luci`（`luci-mod-*`）、`luci-theme-argon` + `luci-app-argon-config`、`luci-app-commands`、`luci-app-package-manager` |
 | 网络 | `dnsmasq-full`、`odhcpd-ipv6only`、`firewall4` + `nftables-json`、`kmod-nft-fullcone`、`kmod-nf-flow`、`sqm-scripts`、`miniupnpd-nftables`（默认关）、`ddns-scripts-{aliyun,cloudflare,dnspod}` |
-| 代理 | `luci-app-openclash` + Mihomo Meta `v1.19.35` 核心、`kmod-tun`、`kmod-nft-tproxy`、`kmod-nf-tproxy`、`kmod-inet-diag`、`ruby` + `ruby-yaml`、`ip-full`、`unzip` |
+| 代理 | `luci-app-openclash` + Mihomo Meta `v1.19.35` 核心、`kmod-tun`、`kmod-nft-tproxy`、`kmod-nf-tproxy`、`kmod-inet-diag`、`kmod-nft-socket`、`ruby` + `ruby-yaml`、`ip-full`、`unzip` |
 | 局域网服务 | `umdns`（mDNS/DNS-SD，仅 `lan`；与 DAWN 配套）、NTP Server（busybox `sysntpd`，仅 `br-lan`） |
 | 5G / 模组 | `kmod-usb-serial-option`、`kmod-usb-net-cdc-ncm`、`kmod-usb-net-qmi-wwan`、`usbutils`、`picocom`、`python3-light` + `python3-pyserial`、`socat` |
 | 无线 | `kmod-mt7915e`、`wpad-openssl`、`iw`、`wireless-regdb`、`wifischedule`、`luci-app-dawn`（802.11k/v 漫游；其依赖 `umdns` 同时充当 mDNS/DNS-SD，见 RFC-003） |
 | 风扇 / LED | `kmod-hwmon-pwmfan`、`kmod-gpio-pwm`、`kmod-leds-gpio`、`kmod-ledtrig-network`，加本地包 `fanctl` / `ledctl` |
-| 存储 / overlay | `f2fs-tools`、`kmod-fs-f2fs`、`kmod-fs-ext4`、`block-mount`、`e2fsprogs` |
-| 设备面板 | `luci-app-wtmodem`（模组状态 / 信号 / SIM）、`luci-app-cellscan`（邻区扫描） |
-| 监控 / 运维 | `collectd` + `luci-app-statistics`、`nlbwmon`、`lldpd`、`watchcat`、`luci-app-wol` + `etherwake`、`htop`、`tmux`、`iperf3`、`tcpdump` |
+| 存储 / overlay | `f2fs-tools`、`kmod-fs-f2fs`、`kmod-fs-ext4`、`block-mount`、`e2fsprogs`、`mmc-utils`、`smartmontools` + `smartmontools-drivedb` |
+| 设备面板 | `luci-app-wtmodem`（模组状态 / 信号 / SIM）、`luci-app-cellscan`（邻区扫描）、`luci-app-nradio-slot`（系统 → 官方系统 (NRadioOS) A/B 槽切换） |
+| VPN | `kmod-wireguard`、`wireguard-tools`、`luci-proto-wireguard` |
+| 监控 / 运维 | `collectd` + `luci-app-statistics`（含 `collectd-mod-thermal`/`df`/`conntrack`）、`vnstat2` + `vnstati2` + `luci-app-vnstat2`（含中文）、`nlbwmon`、`lldpd`、`watchcat`、`luci-app-wol` + `etherwake`、`htop`、`tmux`、`iperf3`、`tcpdump` |
 
 > 本地包 `fanctl` / `ledctl` 的配置：LuCI 页面改会自动原地重载；**命令行 `uci commit` 后需再跑
 > `/sbin/reload_config`**（广播 `config.change` 的就是它，LuCI 的 Save & Apply 也走它；只 commit
 > 不会生效。机理与实测见 `docs/RFC-002` §3.5）。
+>
+> 以上按当前 `main` HEAD（`1a8cb80`）的 `.config` 整理；最新公开 Release `2026.12.21-1919`
+> 构建于 `790a94f`，**尚未包含** `luci-app-nradio-slot`、WireGuard、`mmc-utils`/`smartmontools`、
+> `collectd-mod-*`、`vnstat2`、`kmod-nft-socket` 等后续选定项，需重新触发 **OpenWrt Builder**
+> 构建才会进入公开固件。
 
 ## 本仓库对上游的改动
 
@@ -63,11 +81,12 @@
 |---|---|
 | `patches/` | 机型 DTS 修正（WiFi LED pio13→**34**、`cpe-sel1`、`fan-hw`/`fan-fg`、`pwm-fan`）与 `bdinfo fac_mac` 修复；`patches/kernel-6.12/` 为 lan4 / MT7531 SGMII 极性修复（MediaTek 官方补丁适配 6.12.103） |
 | `files/` | 首启默认值；默认 APK 源（USTC 镜像 + 官方 fallback）；MT5700M 工具链（`mt5700-at` / `-status` / `-simsel` / `-sms` / `-passthrough` / `-wan-check` 等）与自写 init/hotplug；`wifi-survey` 无线实测 |
-| `packages/` | 本地 apk 包：`fanctl`（风扇温控）、`ledctl`（夜间熄灯）、`luci-app-wtmodem`、`luci-app-cellscan` |
+| `packages/` | 本地 apk 包：`fanctl`（风扇温控）、`ledctl`（夜间熄灯）、`luci-app-wtmodem`、`luci-app-cellscan`、`luci-app-nradio-slot`（官方系统 A/B 槽切换） |
 | `.config` | 裁剪后的软件包集合 + 机型 profile |
 | `scripts/fetch-openclash-core.sh` | CI 下载并校验 Mihomo Meta 核心（版本与 SHA-256 固定），安装到 `/etc/openclash/core/clash_meta` |
 | `scripts/verify-config.sh` / `verify-build.sh` | 编译前检查 `.config`；编译后检查内核配置、`tun.ko`/`nft_tproxy.ko`、OpenClash 核心与默认配置 |
 | `.github/` | 构建 workflow 与宿主 apt 依赖清单（`apt-deps.txt`）；CI 额外执行核心下载、内核补丁安装与前后校验 |
+| `resources/` | 资源导航、固件能力/刷机注意、实验分支构建缓存说明与 SHA-256 校验和（不放归档大文件或二进制） |
 
 补丁与包的设计依据见 `docs/RFC-nradio-c8-native-firmware.md`（RFC-001）与
 `docs/RFC-002-led-fan-packaging.md`（RFC-002）、`docs/RFC-003-gateway-services.md`（RFC-003，
@@ -100,6 +119,7 @@ files/                  首启默认值 / 模组工具链（进 rootfs）
 packages/               本地 apk 包（经 src-link nrlocal feed 进构建）
 scripts/                本机与设备端运维脚本（见下）
 docs/                   RFC、实机基线参考（refs/）、设备运维手册
+resources/              资源导航、固件能力/刷机注意、实验构建缓存说明与校验和
 .github/                CI（构建 / 只读环境探针 / tmate 调试）与 apt 依赖清单
 ```
 
@@ -122,4 +142,6 @@ docs/                   RFC、实机基线参考（refs/）、设备运维手册
 
 本仓库自身以 **MIT** 发布，见 [`LICENSE`](LICENSE)（保留上游 P3TERX 的 MIT 声明）。
 `packages/` 下各组件按其自身 LICENSE（`fanctl` / `ledctl` 为 MIT、`luci-app-cellscan` 为 GPL-3.0、
-`luci-app-wtmodem` 为 Apache-2.0）；`patches/` 是对 GPL-2.0 的 immortalwrt 源码的改动。
+`luci-app-wtmodem` 为 Apache-2.0、`luci-app-nradio-slot` 为 GPL-2.0-only）；`patches/` 是对
+GPL-2.0 的 immortalwrt 源码的改动。MTK 私有驱动、实验固件及相应构建缓存受原厂许可约束，
+不随本公开仓库分发。
