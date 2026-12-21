@@ -19,6 +19,8 @@ function index()
 	entry({"admin", "modem", "nets"}, template(template_name), _("模组状态"), 97)
 	entry({"admin", "modem", "at"}, template("zmode/at"), _("指令调试"), 98)
 	entry({"admin", "modem", "modem"}, cbi("modem"), _("模组设定"), 99) 
+	entry({"admin", "modem", "ledfan"}, cbi("nradio_ledfan"), _("LED/风扇"), 96)
+	entry({"admin", "system", "nradio_ledfan"}, cbi("nradio_ledfan"), _("LED/风扇"), 99)
 	entry({"admin", "modem", "get_csq"}, call("action_get_csq"))
 	entry({"admin", "modem", "send_atcmd"}, call("action_send_atcmd"))
 end
@@ -151,4 +153,3 @@ function MT5700()
 	luci.http.prepare_content("application/json")
 	luci.http.write_json(rv)
 end
-
