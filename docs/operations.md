@@ -219,9 +219,19 @@ v25.12.2 / Linux 6.12.103。补丁说明见
 ```sh
 ip -s link show lan4                    # state UP，RX/TX 计数随 ping 增长
 cat /sys/class/net/lan4/carrier         # 应为 1
-ethtool lan4 | grep -E 'Speed|Duplex|Link detected'
+cat /sys/class/net/lan4/speed           # 1000 或 2500（视对端）
 ping -I lan4 -c 5 192.168.1.1           # 对端地址按实际网段替换
 ```
+
+固件默认不带 `ethtool`；需要时可在设备上 `apk add ethtool` 后查看
+`ethtool lan4`。也可以直接跑只读验收脚本，一次检查系统、TUN/TPROXY、OpenClash、
+lan1-lan4、无线/5G 与模块状态：
+
+```sh
+ssh root@192.168.66.1 'sh -s' < scripts/c8-acceptance.sh | tee acceptance.txt
+```
+
+脚本退出码 0 表示没有 FAIL（WARN 需人工确认），1 表示至少一项 FAIL。
 
 若 lan4 仍无流量，先确认对端协商速率并抓包/看 `dmesg | grep -iE 'mt7530|lynxi|gpy'`；
 需要回退时移除 workflow 的 `Install extra kernel patches (lan4 / MT7531 polarity)`

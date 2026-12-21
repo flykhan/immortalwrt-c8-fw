@@ -104,7 +104,8 @@ docs/                   RFC、实机基线参考（refs/）、设备运维手册
 ```
 
 `scripts/` 只放需要独立运行的工具：`menuconfig.sh`（本机调包集）、
-`c8-hw-inventory.sh` / `c8-backup.sh`（只读清点与备份）、`mt5700-at.py`（只读 AT 探针）、
+`c8-hw-inventory.sh` / `c8-acceptance.sh` / `c8-backup.sh`（只读清点、刷机验收与备份）、
+`mt5700-at.py`（只读 AT 探针）、
 `scan-secrets.sh`（推送前隐私扫描）；另有两个**会写设备**的脚本
 （`c8-deploy-ctl.sh` 推控制脚本、`mt5700-fw-update.sh` 刷模组固件），风险自担。
 
