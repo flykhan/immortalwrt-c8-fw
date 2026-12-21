@@ -26,8 +26,8 @@ SIMSEL=/tmp/sim_sel
 # 从 mt5700-simsel 的实现里取当前槽位（没有该工具就保持缺省）
 read_simsel() {
 	local v
-	v=$(uci -q get mt5700.sim.cur 2>/dev/null) || v=
-	[ -n "$v" ] || v=$(uci -q get cpesel.sim.cur 2>/dev/null) || v=
+	v=$(uci -q get mt5700.sim.slot 2>/dev/null) || v=
+	[ -n "$v" ] || v=$(uci -q get 'modem.@ndis[0].simsel' 2>/dev/null) || v=
 	echo "${v:-0}"
 }
 
@@ -50,7 +50,7 @@ start() {
 	done
 
 	write_modconf
-	[ -e "$SIMSEL" ] || read_simsel > "$SIMSEL"
+	read_simsel > "$SIMSEL"
 
 	logger -t modeminfo "已发布 $(cat "$CONF" 2>/dev/null) / sim_sel=$(cat "$SIMSEL" 2>/dev/null)"
 	return 0

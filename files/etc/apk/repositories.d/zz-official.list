@@ -1,7 +1,0 @@
-# c8-fw: 官方源 fallback（排在 USTC 之后；镜像缺包/落后时使用）
-https://downloads.immortalwrt.org/releases/25.12.2/targets/mediatek/filogic/packages/packages.adb
-https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/base/packages.adb
-https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/luci/packages.adb
-https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/packages/packages.adb
-https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/routing/packages.adb
-https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/telephony/packages.adb

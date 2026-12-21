@@ -9,7 +9,9 @@ touch "$LOCK"
 trap 'rm -f "$LOCK"' EXIT
 
 enabled=$(uci -q get mt5700.sim.enabled); enabled=${enabled:-1}
-slot=$(uci -q get mt5700.sim.slot); slot=${slot:-0}
+slot=$(uci -q get mt5700.sim.slot); slot=${slot:-1}
+[ "$slot" = "2" ] && slot=1
+case "$slot" in 0|6|1) ;; *) slot=1 ;; esac
 [ "$enabled" = "1" ] || exit 0
 
 if /usr/bin/mt5700-simsel --status >/dev/null 2>&1; then

@@ -13,12 +13,12 @@ enable.rmempty  = false
 
 
 simsel= section:taboption("general", ListValue, "simsel", translate("卡槽选择"))
-simsel:value("0", translate("外置SIM卡1"))
-simsel:value("3", translate("外置SIM卡2-仅限C5800"))
-simsel:value("4", translate("外置SIM卡3-仅限C5800"))
-simsel:value("5", translate("外置SIM卡4-仅限C5800"))
-simsel:value("1", translate("内置SIM1"))
-simsel:value("2", translate("内置SIM2"))
+-- C8-668GL / WT9104 本机 bdinfo（fac_mac 所在分区）配置为 3 个槽位：
+--   gval=10-1,11-1,11-2  stype=0,0,4  -> 外置正面 / 外置反面 / 内置SIM卡 各 1 个
+-- （WT9104 通用板级模板的 4 项和 mt5700m.sh 的 slot 2 不适用于本机，不暴露）
+simsel:value("0", translate("外置正面SIM卡1"))
+simsel:value("6", translate("外置反面SIM卡2"))
+simsel:value("1", translate("内置SIM卡"))
 simsel.rmempty = true
 
 pincode = section:taboption("general", Value, "pincode", translate("PIN-密码"))
@@ -343,21 +343,35 @@ if content2 ~= "" then
    end
 end  
 
-local apply = luci.http.formvalue("cbi.apply")
-local sys = require "luci.sys"
-local file = io.open("/tmp/modconf.conf", "r")
-if apply then
+-- CBI 保存后再同步卡槽：modem.@ndis[0].simsel 是面板配置，
+-- mt5700.sim.slot 与 /usr/bin/mt5700-simsel 才是实际切换入口。
+m.on_after_commit = function(self)
+    local sys = require "luci.sys"
+    local function read_uci(key)
+        local out = sys.exec("uci -q get '" .. key .. "' 2>/dev/null") or ""
+        return out:match("%d+") or ""
+    end
+    local simsel = read_uci("modem.@ndis[0].simsel")
+    -- slot 2（内置SIM2）是旧模板/其它板型；历史配置迁移到内置SIM卡（slot 1）
+    if simsel == "2" then simsel = "1" end
+    local allowed = { ["0"] = true, ["6"] = true, ["1"] = true }
+    if not allowed[simsel] then simsel = "1" end
+    local old = read_uci("mt5700.sim.slot")
+    if old ~= simsel then
+        sys.call("uci -q set 'mt5700.sim.slot=" .. simsel .. "' && uci -q commit mt5700")
+        -- 切卡会触发模组 CFUN 重启（约 20~30s），放到后台避免阻塞页面；
+        -- 失败时不改回，保留目标槽位由开机脚本/定时检查重试。
+        sys.call("(/usr/bin/mt5700-simsel " .. simsel .. " >/tmp/mt5700-sim.log 2>&1 &)")
+    end
+    sys.call("(/etc/init.d/modeminfo restart >/dev/null 2>&1 &)")
+    local file = io.open("/tmp/modconf.conf", "r")
     if file then
         local content = file:read("*all")
         file:close()
-        -- 本仓库裁剪掉了厂商的数据面守护（rm520n.sh / 500U.sh / mt5700m.sh）：
-        -- 数据面（IP 直通/NDISDUP）由本仓库的 mt5700-* 与 /etc/config/network 负责，
-        -- 面板只做只读展示。这里只刷新模块信息并重拨 WAN，让 APN/模式改动生效。
         if content and string.find(content, "MT5700") then
-            io.popen("/etc/init.d/modeminfo restart &")
-            sys.call("/sbin/ifup wan")
+            sys.call("(/sbin/ifup wan >/dev/null 2>&1 &)")
         end
     end
 end
-return m,m2
 
+return m,m2

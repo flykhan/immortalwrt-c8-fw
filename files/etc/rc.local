@@ -1,0 +1,16 @@
+#!/bin/sh
+# Put your custom commands here that should be executed once
+# the system init finished. By default this file does nothing.
+
+# NRadio C8：确保开机启用 BBR + fq（kmod-tcp-bbr / kmod-sched 已在固件中）。
+# 部分启动顺序下模块尚未加载，这里兜底一次；default_qdisc=fq 让新接口默认用 fq。
+modprobe tcp_bbr 2>/dev/null
+modprobe sch_fq 2>/dev/null
+echo fq > /proc/sys/net/core/default_qdisc 2>/dev/null
+echo bbr > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null
+# 对启动时已经创建的接口补挂 fq（失败则静默忽略）
+for dev in br-lan eth0 eth1 apclix0 rax0; do
+	[ -e "/sys/class/net/$dev" ] && tc qdisc replace dev "$dev" root fq 2>/dev/null
+done
+
+exit 0

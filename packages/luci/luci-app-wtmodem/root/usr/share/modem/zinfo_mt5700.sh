@@ -211,26 +211,17 @@ LOCKFILE="/tmp/zinfo57002.lock"
         Model=''
     }
 
-    sim_sel=$(cat /tmp/sim_sel)
+    sim_sel=$(cat /tmp/sim_sel 2>/dev/null)
     SIMCard=""
     case $sim_sel in
         0)
-            SIMCard="外置SIM卡1"
+            SIMCard="外置正面SIM卡1"
+            ;;
+        6)
+            SIMCard="外置反面SIM卡2"
             ;;
         1)
-            SIMCard="内置SIM1"
-            ;;
-        2)
-            SIMCard="内置SIM2"
-            ;;
-        3)
-            SIMCard="外置SIM2"
-            ;;
-        4)
-            SIMCard="外置SIM3"
-            ;;
-        5)
-            SIMCard="外置SIM4"
+            SIMCard="内置SIM卡"
             ;;
         *)
             SIMCard="SIM未读取"

@@ -29,7 +29,17 @@ function existsText(v) {
 
 return view.extend({
 	load: function() {
-		return callStatus().catch(function(err) {
+		function fetchStatus(retries) {
+			return callStatus().then(function(status) {
+				if (status && (status.boot_system === '0' || status.boot_system === '1'))
+					return status;
+				if (retries > 0)
+					return new Promise(function(resolve) { window.setTimeout(resolve, 700); })
+						.then(function() { return fetchStatus(retries - 1); });
+				return status;
+			});
+		}
+		return fetchStatus(2).catch(function(err) {
 			return {
 				env_ready: false,
 				boot_system: null,
@@ -112,6 +122,12 @@ return view.extend({
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, _('当前槽位与环境状态')),
 				warnings.length ? E('div', {}, warnings) : '',
+				E('p', {}, [
+					E('button', {
+						'class': 'btn',
+						'click': function() { window.location.reload(true); }
+					}, _('重新读取状态'))
+				]),
 				E('table', { 'class': 'table' }, [
 					E('tbody', {}, rows)
 				])

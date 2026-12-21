@@ -1,10 +1,15 @@
 # c8-fw: 默认使用中科大 USTC 镜像（ImmortalWrt 25.12.2）
-# 临时换源可在同目录放 00-vars.list，写入：
-#   set mirror=https://mirror.nju.edu.cn/immortalwrt/releases/25.12.2
-set -default mirror=https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2
-${mirror}/targets/mediatek/filogic/packages/packages.adb
-${mirror}/packages/aarch64_cortex-a53/base/packages.adb
-${mirror}/packages/aarch64_cortex-a53/luci/packages.adb
-${mirror}/packages/aarch64_cortex-a53/packages/packages.adb
-${mirror}/packages/aarch64_cortex-a53/routing/packages.adb
-${mirror}/packages/aarch64_cortex-a53/telephony/packages.adb
+# 注意：apk-tools 3.0.5 不解析 set/${mirror} 变量，必须写完整 URL。
+# 需要官方回流时，可取消下面 6 行注释（或换回官方 release 地址）。
+# https://downloads.immortalwrt.org/releases/25.12.2/targets/mediatek/filogic/packages/packages.adb
+# https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/base/packages.adb
+# https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/luci/packages.adb
+# https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/packages/packages.adb
+# https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/routing/packages.adb
+# https://downloads.immortalwrt.org/releases/25.12.2/packages/aarch64_cortex-a53/telephony/packages.adb
+https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2/targets/mediatek/filogic/packages/packages.adb
+https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2/packages/aarch64_cortex-a53/base/packages.adb
+https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2/packages/aarch64_cortex-a53/luci/packages.adb
+https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2/packages/aarch64_cortex-a53/packages/packages.adb
+https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2/packages/aarch64_cortex-a53/routing/packages.adb
+https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2/packages/aarch64_cortex-a53/telephony/packages.adb

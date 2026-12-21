@@ -48,7 +48,9 @@ for p in \
   vnstati2 \
   luci-app-vnstat2 \
   luci-i18n-vnstat2-zh-cn \
-  kmod-nft-socket; do
+  kmod-nft-socket \
+  kmod-tcp-bbr \
+  kmod-sched; do
   need "CONFIG_PACKAGE_${p}=y"
 done
 

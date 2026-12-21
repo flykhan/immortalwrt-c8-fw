@@ -30,7 +30,7 @@ config command
 	option public '0'
 
 config command
-	option name '5G：SIM 槽位切换（参数填 0/1/2/6）'
+	option name '5G：SIM 槽位切换（参数填 0/1/6）'
 	option command '/usr/bin/mt5700-simsel'
 	option param '1'
 	option public '0'

@@ -1,8 +1,8 @@
 
 config sim 'sim'
 	option enabled '1'
-	# SIM 槽位: 6=外置反面 0=外置正面 1=内置SIM1 2=内置SIM2
-	option slot '0'
+	# SIM 槽位（C8 bdinfo 3 槽位）: 0=外置正面 6=外置反面 1=内置SIM卡
+	option slot '1'
 
 config eth 'eth'
 	# 模组网口工作模式（AT^TDCFG="infcfg","mode",N），开机由 /etc/init.d/mt5700-mode 应用

@@ -39,15 +39,31 @@ function read_boot_system() {
 
 	try {
 		const fd = popen(FW_PRINTENV + ' -n boot_system');
+		if (fd) {
+			let out = fd.read('all');
+			const rc = fd.close();
+			if (rc == 0 && out != null) {
+				out = trim(out);
+				if (out == '0' || out == '1')
+					return out;
+			}
+		}
+	} catch (e) {
+		/* fall through to plain-output parser */
+	}
+
+	/* 某些 fw_printenv 版本/环境不支持 -n，回退解析 "boot_system=0|1" */
+	try {
+		const fd = popen(FW_PRINTENV + ' boot_system');
 		if (!fd)
 			return null;
-		let out = fd.read('all');
-		const rc = fd.close();
-		if (rc != 0 || out == null)
+		const out = fd.read('all');
+		fd.close();
+		if (out == null)
 			return null;
-		out = trim(out);
-		return (out == '0' || out == '1') ? out : null;
-	} catch (e) {
+		const m = match(out, /(?:^|\n)boot_system=([01])(?:\r?\n|$)/);
+		return (m && m[1]) ? m[1] : null;
+	} catch (e2) {
 		return null;
 	}
 }
