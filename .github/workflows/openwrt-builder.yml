@@ -258,6 +258,21 @@ jobs:
           "$OPENCLASH_CORE_VERSION" \
           "$GITHUB_WORKSPACE/openwrt/files/etc/openclash/core/clash_meta"
 
+    - name: Install extra kernel patches (lan4 / MT7531 polarity)
+      run: |
+        set -euo pipefail
+        dest_dir="$GITHUB_WORKSPACE/openwrt/target/linux/mediatek/patches-6.12"
+        for p in "$GITHUB_WORKSPACE"/patches/kernel-6.12/*.patch; do
+          [ -e "$p" ] || continue
+          dest="$dest_dir/$(basename "$p")"
+          if [ -e "$dest" ]; then
+            echo "::error::内核补丁与上游文件名冲突：$(basename "$p")" >&2
+            exit 1
+          fi
+          cp "$p" "$dest"
+          echo "installed $(basename "$p")"
+        done
+
     - name: Pre-build environment check
       run: |
         echo "--- 编译前磁盘与 ccache（留档，便于事后判断 no space 与缓存命中）---"

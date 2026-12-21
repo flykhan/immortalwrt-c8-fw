@@ -61,19 +61,21 @@
 
 | 路径 | 内容 |
 |---|---|
-| `patches/` | 机型 DTS 修正（WiFi LED pio13→**34**、`cpe-sel1`、`fan-hw`/`fan-fg`、`pwm-fan`）与 `bdinfo fac_mac` 修复 |
+| `patches/` | 机型 DTS 修正（WiFi LED pio13→**34**、`cpe-sel1`、`fan-hw`/`fan-fg`、`pwm-fan`）与 `bdinfo fac_mac` 修复；`patches/kernel-6.12/` 为 lan4 / MT7531 SGMII 极性修复（MediaTek 官方补丁适配 6.12.103） |
 | `files/` | 首启默认值；MT5700M 工具链（`mt5700-at` / `-status` / `-simsel` / `-sms` / `-passthrough` / `-wan-check` 等）与自写 init/hotplug；`wifi-survey` 无线实测 |
 | `packages/` | 本地 apk 包：`fanctl`（风扇温控）、`ledctl`（夜间熄灯）、`luci-app-wtmodem`、`luci-app-cellscan` |
 | `.config` | 裁剪后的软件包集合 + 机型 profile |
 | `scripts/fetch-openclash-core.sh` | CI 下载并校验 Mihomo Meta 核心（版本与 SHA-256 固定），安装到 `/etc/openclash/core/clash_meta` |
 | `scripts/verify-config.sh` / `verify-build.sh` | 编译前检查 `.config`；编译后检查内核配置、`tun.ko`/`nft_tproxy.ko`、OpenClash 核心与默认配置 |
-| `.github/` | 构建 workflow 与宿主 apt 依赖清单（`apt-deps.txt`）；CI 额外执行核心下载与前后校验 |
+| `.github/` | 构建 workflow 与宿主 apt 依赖清单（`apt-deps.txt`）；CI 额外执行核心下载、内核补丁安装与前后校验 |
 
 补丁与包的设计依据见 `docs/RFC-nradio-c8-native-firmware.md`（RFC-001）与
 `docs/RFC-002-led-fan-packaging.md`（RFC-002）、`docs/RFC-003-gateway-services.md`（RFC-003，
 mDNS(DNS-SD) / NTP Server / DAWN）。
-`patches/` 里两条补丁均已实机验证（2026-10-01 首刷）：
+`patches/` 里两条机型补丁均已实机验证（2026-10-01 首刷）：
 `board_name=nradio,c8-668gl`，DTS 的按键 / LED / `gpio-export` 全部按预期注册。
+lan4（MT7531 port5 / GPY211C）的 SGMII 极性修复见 `patches/kernel-6.12/`，
+刷机后的验证方法见 [`docs/operations.md`](docs/operations.md)。
 
 ## 构建
 
@@ -93,7 +95,7 @@ Release 说明里会给出本次提交内容、构建信息与产物校验和。
 
 ```
 .config                 构建配置（机型 + 软件包集合）
-patches/                机型补丁（对 immortalwrt 源码）
+patches/                机型补丁（对 immortalwrt 源码）与 kernel-6.12/ 内核补丁
 files/                  首启默认值 / 模组工具链（进 rootfs）
 packages/               本地 apk 包（经 src-link nrlocal feed 进构建）
 scripts/                本机与设备端运维脚本（见下）

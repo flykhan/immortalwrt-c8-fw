@@ -202,6 +202,34 @@ logread -e ledctl            # 应看到 “已重载：22:30-07:00 关灯 ...�
 
 ---
 
+## lan4 / MT7531 SGMII 极性修复
+
+C8-668GL 的 lan4 走 MT7531 port5，经 `2500base-x` 接 GPY211C PHY。旧固件上
+lan4 可能显示 link up（1G/2.5G）但无流量，原因是 MT7531 DSA 驱动创建 PCS 时
+传 `flags = 0`，而 OpenWrt 的 `pcs-mtk-lynxi` 在接口切换时会清掉 SGMII 默认
+PN 极性；MT7531 需要 TX PN swap。
+
+本仓库从 2026-12-21 构建起通过 `patches/kernel-6.12/` 应用 MediaTek 官方修复
+（PCS 独立 TX/RX 极性控制 + MT7531 传 `MTK_SGMII_FLAG_PN_SWAP_TX`），已适配
+v25.12.2 / Linux 6.12.103。补丁说明见
+[`patches/kernel-6.12/README.md`](../patches/kernel-6.12/README.md)。
+
+刷机后验证（接 1G 对端即可）：
+
+```sh
+ip -s link show lan4                    # state UP，RX/TX 计数随 ping 增长
+cat /sys/class/net/lan4/carrier         # 应为 1
+ethtool lan4 | grep -E 'Speed|Duplex|Link detected'
+ping -I lan4 -c 5 192.168.1.1           # 对端地址按实际网段替换
+```
+
+若 lan4 仍无流量，先确认对端协商速率并抓包/看 `dmesg | grep -iE 'mt7530|lynxi|gpy'`；
+需要回退时移除 workflow 的 `Install extra kernel patches (lan4 / MT7531 polarity)`
+步骤并重建。
+
+
+---
+
 ## OpenClash（UDP 透明代理）
 
 本固件内置：
