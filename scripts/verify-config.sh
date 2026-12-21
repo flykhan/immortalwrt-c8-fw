@@ -34,7 +34,21 @@ for p in \
   curl \
   ca-bundle \
   luci-compat \
-  luci-app-nradio-slot; do
+  luci-app-nradio-slot \
+  kmod-wireguard \
+  wireguard-tools \
+  luci-proto-wireguard \
+  mmc-utils \
+  smartmontools \
+  smartmontools-drivedb \
+  collectd-mod-thermal \
+  collectd-mod-df \
+  collectd-mod-conntrack \
+  vnstat2 \
+  vnstati2 \
+  luci-app-vnstat2 \
+  luci-i18n-vnstat2-zh-cn \
+  kmod-nft-socket; do
   need "CONFIG_PACKAGE_${p}=y"
 done
 
