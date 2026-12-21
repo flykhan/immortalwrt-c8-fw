@@ -1,0 +1,15 @@
+{
+	"luci-app-nradio-slot": {
+		"description": "Grant access to NRadio A/B boot slot status and switch to NRadioOS",
+		"read": {
+			"ubus": {
+				"luci.nradio-slot": [ "status" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.nradio-slot": [ "switch_to_a" ]
+			}
+		}
+	}
+}

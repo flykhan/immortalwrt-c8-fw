@@ -1,0 +1,13 @@
+{
+	"admin/system/nradio-slot": {
+		"title": "官方系统 (NRadioOS)",
+		"order": 55,
+		"action": {
+			"type": "view",
+			"path": "nradio-slot/switch"
+		},
+		"depends": {
+			"acl": [ "luci-app-nradio-slot" ]
+		}
+	}
+}

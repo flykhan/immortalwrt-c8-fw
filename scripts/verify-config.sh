@@ -33,7 +33,8 @@ for p in \
   bash \
   curl \
   ca-bundle \
-  luci-compat; do
+  luci-compat \
+  luci-app-nradio-slot; do
   need "CONFIG_PACKAGE_${p}=y"
 done
 

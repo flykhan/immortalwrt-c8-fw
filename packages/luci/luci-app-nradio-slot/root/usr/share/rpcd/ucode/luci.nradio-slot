@@ -1,0 +1,145 @@
+'use strict';
+
+import { access, popen, readfile } from 'fs';
+
+const FW_ENV_CONFIG = '/etc/fw_env.config';
+const FW_PRINTENV = '/usr/sbin/fw_printenv';
+const FW_SETENV = '/usr/sbin/fw_setenv';
+const A_KERNEL_DEV = '/dev/mmcblk0p6';
+const A_ROOTFS_DEV = '/dev/mmcblk0p7';
+
+function check_access(path, mode) {
+	try {
+		if (mode != null)
+			return access(path, mode) ? true : false;
+		return access(path) ? true : false;
+	} catch (e) {
+		return false;
+	}
+}
+
+function read_text(path) {
+	try {
+		const data = readfile(path);
+		return (data == null) ? null : data;
+	} catch (e) {
+		return null;
+	}
+}
+
+function is_env_ready() {
+	return check_access(FW_ENV_CONFIG, 'r')
+		&& check_access(FW_PRINTENV, 'x')
+		&& check_access(FW_SETENV, 'x');
+}
+
+function read_boot_system() {
+	if (!check_access(FW_PRINTENV, 'x'))
+		return null;
+
+	try {
+		const fd = popen(FW_PRINTENV + ' -n boot_system');
+		if (!fd)
+			return null;
+		let out = fd.read('all');
+		const rc = fd.close();
+		if (rc != 0 || out == null)
+			return null;
+		out = trim(out);
+		return (out == '0' || out == '1') ? out : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+function get_status() {
+	const envReady = is_env_ready();
+	const aKernel = check_access(A_KERNEL_DEV);
+	const aRootfs = check_access(A_ROOTFS_DEV);
+	const cmdline = read_text('/proc/cmdline') || '';
+	const m = match(cmdline, /root=PARTLABEL=(\S+)/);
+	const rootPartlabel = (m && m[1]) ? m[1] : null;
+
+	return {
+		env_ready: envReady,
+		boot_system: read_boot_system(),
+		a_kernel: aKernel,
+		a_rootfs: aRootfs,
+		a_slot_available: aKernel && aRootfs,
+		root_partlabel: rootPartlabel
+	};
+}
+
+function run_command(cmd) {
+	try {
+		const fd = popen(cmd);
+		if (!fd)
+			return { code: -1, output: '' };
+		const output = fd.read('all');
+		const code = fd.close();
+		return { code: code, output: output || '' };
+	} catch (e) {
+		return { code: -1, output: '' };
+	}
+}
+
+function switch_to_a() {
+	try {
+		if (!is_env_ready())
+			return { ok: false, message: 'U-Boot 环境工具不可用（/etc/fw_env.config 或 fw_printenv/fw_setenv 缺失）' };
+
+		if (!check_access(A_KERNEL_DEV) || !check_access(A_ROOTFS_DEV))
+			return { ok: false, message: 'A 槽分区不完整（/dev/mmcblk0p6 或 /dev/mmcblk0p7 不存在）' };
+
+		const current = read_boot_system();
+		if (current == null)
+			return { ok: false, message: '读取当前 boot_system 失败，已中止切换' };
+
+		const setRes = run_command(FW_SETENV + ' boot_system 0');
+		if (setRes.code != 0)
+			return { ok: false, message: '执行 fw_setenv boot_system 0 失败（退出码 ' + setRes.code + '），已中止重启' };
+
+		const readback = read_boot_system();
+		if (readback != '0')
+			return { ok: false, message: '回读 Mismatch：期望 boot_system=0，实际为 ' + (readback == null ? '读取失败' : readback) + '，已中止重启' };
+
+		const syncRes = run_command('/bin/sync');
+		if (syncRes.code != 0)
+			return { ok: false, message: 'sync 失败（退出码 ' + syncRes.code + '），已中止重启' };
+
+		/* 后台延迟重启，让 ubus/HTTP 响应先返回前端 */
+		try {
+			const fd = popen('(sleep 2; /sbin/reboot) >/dev/null 2>&1 &');
+			if (fd) {
+				fd.read('all');
+				fd.close();
+			}
+		} catch (e) {
+			/* 已写入并回读校验通过，重启失败不改变返回语义 */
+		}
+
+		return {
+			ok: true,
+			boot_system: '0',
+			message: '已设置 boot_system=0，设备将在 2 秒后重启进入 A 槽 NRadioOS'
+		};
+	} catch (e) {
+		return { ok: false, message: '切换失败：' + (e && e.message ? e.message : '未知错误') };
+	}
+}
+
+const methods = {
+	status: {
+		call: function() {
+			return get_status();
+		}
+	},
+
+	switch_to_a: {
+		call: function() {
+			return switch_to_a();
+		}
+	}
+};
+
+return { 'luci.nradio-slot': methods };
