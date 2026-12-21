@@ -44,6 +44,7 @@
 |---|---|
 | 系统 / LuCI | `luci`（`luci-mod-*`）、`luci-theme-argon` + `luci-app-argon-config`、`luci-app-commands`、`luci-app-package-manager` |
 | 网络 | `dnsmasq-full`、`odhcpd-ipv6only`、`firewall4` + `nftables-json`、`kmod-nft-fullcone`、`kmod-nf-flow`、`sqm-scripts`、`miniupnpd-nftables`（默认关）、`ddns-scripts-{aliyun,cloudflare,dnspod}` |
+| 代理 | `luci-app-openclash` + Mihomo Meta `v1.19.35` 核心、`kmod-tun`、`kmod-nft-tproxy`、`kmod-nf-tproxy`、`kmod-inet-diag`、`ruby` + `ruby-yaml`、`ip-full`、`unzip` |
 | 局域网服务 | `umdns`（mDNS/DNS-SD，仅 `lan`；与 DAWN 配套）、NTP Server（busybox `sysntpd`，仅 `br-lan`） |
 | 5G / 模组 | `kmod-usb-serial-option`、`kmod-usb-net-cdc-ncm`、`kmod-usb-net-qmi-wwan`、`usbutils`、`picocom`、`python3-light` + `python3-pyserial`、`socat` |
 | 无线 | `kmod-mt7915e`、`wpad-openssl`、`iw`、`wireless-regdb`、`wifischedule`、`luci-app-dawn`（802.11k/v 漫游；其依赖 `umdns` 同时充当 mDNS/DNS-SD，见 RFC-003） |
@@ -64,7 +65,9 @@
 | `files/` | 首启默认值；MT5700M 工具链（`mt5700-at` / `-status` / `-simsel` / `-sms` / `-passthrough` / `-wan-check` 等）与自写 init/hotplug；`wifi-survey` 无线实测 |
 | `packages/` | 本地 apk 包：`fanctl`（风扇温控）、`ledctl`（夜间熄灯）、`luci-app-wtmodem`、`luci-app-cellscan` |
 | `.config` | 裁剪后的软件包集合 + 机型 profile |
-| `.github/` | 构建 workflow 与宿主 apt 依赖清单（`apt-deps.txt`） |
+| `scripts/fetch-openclash-core.sh` | CI 下载并校验 Mihomo Meta 核心（版本与 SHA-256 固定），安装到 `/etc/openclash/core/clash_meta` |
+| `scripts/verify-config.sh` / `verify-build.sh` | 编译前检查 `.config`；编译后检查内核配置、`tun.ko`/`nft_tproxy.ko`、OpenClash 核心与默认配置 |
+| `.github/` | 构建 workflow 与宿主 apt 依赖清单（`apt-deps.txt`）；CI 额外执行核心下载与前后校验 |
 
 补丁与包的设计依据见 `docs/RFC-nradio-c8-native-firmware.md`（RFC-001）与
 `docs/RFC-002-led-fan-packaging.md`（RFC-002）、`docs/RFC-003-gateway-services.md`（RFC-003，
@@ -77,6 +80,10 @@ mDNS(DNS-SD) / NTP Server / DAWN）。
 触发 CI 构建（**OpenWrt Builder** workflow），完成后从 Releases 取
 `openwrt-mediatek-filogic-nradio_c8-668gl-squashfs-sysupgrade.bin`。
 Release 说明里会给出本次提交内容、构建信息与产物校验和。
+
+> 本固件**不包含**个人 OpenClash 配置、订阅节点、面板密码或 Wi-Fi/root 密码；刷机后按
+> [`docs/operations.md`](docs/operations.md) 的「OpenClash（UDP 透明代理）」一节手工恢复并开启
+> `enable_udp_proxy=1`。默认 OpenClash 配置是 `enable=0`，核心已内置。
 
 本地调整包集：用 `scripts/menuconfig.sh` 在 immortalwrt 工作树里开 menuconfig，
 退出后自动 `defconfig` 并把 `.config` 同步回本仓库。

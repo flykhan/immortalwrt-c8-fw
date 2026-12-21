@@ -4,6 +4,11 @@ notes/
 backup/
 backups/
 
+# 构建时下载的 OpenClash 核心 / 私人配置（由 scripts/fetch-openclash-core.sh 或手工恢复）
+.cache/
+files/etc/openclash/core/clash_meta
+files/etc/openclash/config/
+
 # 设备原始转储 / 镜像（含 MAC、IMEI、密钥等隐私）
 *.bin
 *.img

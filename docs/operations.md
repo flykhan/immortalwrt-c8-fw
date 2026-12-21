@@ -202,6 +202,63 @@ logread -e ledctl            # 应看到 “已重载：22:30-07:00 关灯 ...�
 
 ---
 
+## OpenClash（UDP 透明代理）
+
+本固件内置：
+
+- `luci-app-openclash`（ImmortalWrt 25.12 feed，0.48.002）
+- Mihomo Meta `v1.19.35`：`/etc/openclash/core/clash_meta`（arm64 静态，SHA-256 固定）
+- 内核：`kmod-tun`、`kmod-nft-tproxy`、`kmod-nf-tproxy`、`kmod-inet-diag`
+- 依赖：`dnsmasq-full`（含 nftset）、`ruby` + `ruby-yaml`、`ip-full`、`unzip`、`bash`、`curl`
+- OpenClash 默认配置：`enable=0`、`en_mode=fake-ip`、`enable_udp_proxy=1`、`disable_udp_quic=1`、`router_self_proxy=1`
+
+个人配置（订阅节点、面板密码、自定义规则、root/Wi-Fi 密码）**不在仓库和公共固件中**，刷机后手工恢复。
+恢复时**不要整包覆盖**旧 `/etc/init.d/openclash`、`/etc/apk/world`、`/etc/config/firewall`：
+旧固件为缺模块打过 `has_nft_tproxy()` 兼容补丁，新固件模块齐全应使用 feed 原版 init。
+
+以现有备份包 `cpe-immortalwrt-openclash-backup-20261221.tar.gz` 为例：
+
+```sh
+# 1) 只解出需要的配置到 /tmp/restore
+mkdir -p /tmp/restore
+tar xzf /tmp/cpe-immortalwrt-openclash-backup-20261221.tar.gz -C /tmp/restore \
+  etc/config/openclash etc/openclash/config/ikuuu.yaml etc/openclash/custom \
+  etc/openclash/GeoSite.dat etc/openclash/GeoIP.dat etc/openclash/Country.mmdb \
+  etc/openclash/ASN.mmdb etc/openclash/china_ip_route.ipset etc/openclash/china_ip6_route.ipset
+
+# 2) 复制配置（不要复制 /etc/init.d/openclash、/etc/apk/world）
+cp /tmp/restore/etc/config/openclash /etc/config/openclash
+mkdir -p /etc/openclash/config /etc/openclash/custom
+cp /tmp/restore/etc/openclash/config/ikuuu.yaml /etc/openclash/config/ikuuu.yaml
+cp -a /tmp/restore/etc/openclash/custom/. /etc/openclash/custom/
+
+# 3) 开启 UDP 透明代理：备份里的旧值是 enable_udp_proxy=0，必须显式改成 1
+uci set openclash.config.enable='1'
+uci set openclash.config.enable_udp_proxy='1'
+uci set openclash.config.disable_udp_quic='1'
+uci set openclash.config.en_mode='fake-ip'
+uci set openclash.config.operation_mode='fake-ip'
+uci commit openclash
+/etc/init.d/openclash enable
+/etc/init.d/openclash restart
+```
+
+刷机后自查：
+
+```sh
+lsmod | grep -E 'tun|tproxy'          # 应看到 tun / nft_tproxy / nf_tproxy_ipv4
+nft list ruleset | grep -i tproxy      # 应有 openclash_mangle 的 tproxy 规则
+/etc/openclash/core/clash_meta -v      # Mihomo Meta v1.19.35
+tail -n 50 /tmp/openclash.log          # 无 module not found，最后有 Start Successful
+```
+
+如果使用 `sysupgrade` 保留配置升级，`/etc/config/openclash` 可能仍是旧的
+`enable_udp_proxy='0'`；按上面第 3 步改完再重启 OpenClash。若需要 TUN 模式，可另测
+`en_mode='fake-ip-tun'`；默认优先 fake-ip + UDP TPROXY。
+
+
+---
+
 ## 模块状态自查（刷机后）
 
 ```sh
