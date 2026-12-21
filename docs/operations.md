@@ -240,6 +240,32 @@ ssh root@192.168.66.1 'sh -s' < scripts/c8-acceptance.sh | tee acceptance.txt
 
 ---
 
+## APK 软件源（默认 USTC 镜像）
+
+本固件默认使用中科大 USTC 镜像（`files/etc/apk/repositories.d/distfeeds.list`），
+并把官方源放在 `zz-official.list` 作为 fallback；同时关闭了没有
+`video/packages.adb` 的 `CONFIG_FEED_video`，避免 `apk update` 返回 1、
+`apk upgrade` 返回 99。
+
+```sh
+cat /etc/apk/repositories.d/distfeeds.list
+apk update                         # 预期 exit 0，无 404/unavailable 告警
+apk add --simulate curl            # 预期 exit 0
+```
+
+临时换源：在同目录创建 `00-vars.list`（需写入 `/etc/sysupgrade.conf` 才能跨升级保留），
+内容例如：
+
+```sh
+set mirror=https://mirror.nju.edu.cn/immortalwrt/releases/25.12.2
+```
+
+注意：镜像故障时 `apk add` 仍可回退官方源，但 `apk update` 会返回非 0，
+`apk upgrade` 需加 `--force-missing-repositories` 或先切回官方源。
+
+
+---
+
 ## OpenClash（UDP 透明代理）
 
 本固件内置：

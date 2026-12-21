@@ -62,7 +62,7 @@
 | 路径 | 内容 |
 |---|---|
 | `patches/` | 机型 DTS 修正（WiFi LED pio13→**34**、`cpe-sel1`、`fan-hw`/`fan-fg`、`pwm-fan`）与 `bdinfo fac_mac` 修复；`patches/kernel-6.12/` 为 lan4 / MT7531 SGMII 极性修复（MediaTek 官方补丁适配 6.12.103） |
-| `files/` | 首启默认值；MT5700M 工具链（`mt5700-at` / `-status` / `-simsel` / `-sms` / `-passthrough` / `-wan-check` 等）与自写 init/hotplug；`wifi-survey` 无线实测 |
+| `files/` | 首启默认值；默认 APK 源（USTC 镜像 + 官方 fallback）；MT5700M 工具链（`mt5700-at` / `-status` / `-simsel` / `-sms` / `-passthrough` / `-wan-check` 等）与自写 init/hotplug；`wifi-survey` 无线实测 |
 | `packages/` | 本地 apk 包：`fanctl`（风扇温控）、`ledctl`（夜间熄灯）、`luci-app-wtmodem`、`luci-app-cellscan` |
 | `.config` | 裁剪后的软件包集合 + 机型 profile |
 | `scripts/fetch-openclash-core.sh` | CI 下载并校验 Mihomo Meta 核心（版本与 SHA-256 固定），安装到 `/etc/openclash/core/clash_meta` |

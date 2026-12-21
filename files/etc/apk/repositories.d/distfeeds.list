@@ -1,0 +1,10 @@
+# c8-fw: 默认使用中科大 USTC 镜像（ImmortalWrt 25.12.2）
+# 临时换源可在同目录放 00-vars.list，写入：
+#   set mirror=https://mirror.nju.edu.cn/immortalwrt/releases/25.12.2
+set -default mirror=https://mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2
+${mirror}/targets/mediatek/filogic/packages/packages.adb
+${mirror}/packages/aarch64_cortex-a53/base/packages.adb
+${mirror}/packages/aarch64_cortex-a53/luci/packages.adb
+${mirror}/packages/aarch64_cortex-a53/packages/packages.adb
+${mirror}/packages/aarch64_cortex-a53/routing/packages.adb
+${mirror}/packages/aarch64_cortex-a53/telephony/packages.adb

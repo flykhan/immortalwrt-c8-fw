@@ -39,4 +39,13 @@ LC_ALL=C readelf -h "$CORE" | grep -q 'Machine:.*AArch64' || fail "clash_meta �
 grep -q "option enable_udp_proxy '1'" "$ROOT/etc/config/openclash" || \
   fail "OpenClash 默认配置未开启 enable_udp_proxy"
 
-echo "构建能力检查通过：TUN / nft_tproxy / OpenClash Meta 核心均已在固件内"
+APK_REPOS="$ROOT/etc/apk/repositories.d/distfeeds.list"
+[ -f "$APK_REPOS" ] || fail "rootfs 缺少默认 APK 源配置 $APK_REPOS"
+grep -q 'mirrors.ustc.edu.cn/immortalwrt/releases/25.12.2' "$APK_REPOS" || \
+  fail "默认 APK 源未指向 USTC 镜像"
+! grep -q '/video/packages.adb' "$APK_REPOS" || \
+  fail "默认 APK 源仍包含会 404 的 video feed"
+[ -f "$ROOT/etc/apk/repositories.d/zz-official.list" ] || \
+  fail "rootfs 缺少官方 APK fallback 列表 zz-official.list"
+
+echo "构建能力检查通过：TUN / nft_tproxy / OpenClash Meta 核心 / 默认 USTC APK 源均已在固件内"
