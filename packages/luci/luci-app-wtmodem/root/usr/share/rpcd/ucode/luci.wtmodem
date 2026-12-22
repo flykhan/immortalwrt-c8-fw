@@ -76,6 +76,41 @@ function do_led_action(action) {
 	return { ok: true, output: res.output };
 }
 
+function set_led_schedule(enabled, start, end, manual_hold) {
+	enabled = '' + enabled;
+	start = '' + start;
+	end = '' + end;
+	manual_hold = (manual_hold == null) ? '' : '' + manual_hold;
+
+	if (enabled != '0' && enabled != '1')
+		return { ok: false, message: '无效的定时启用状态' };
+	if (match(start, /^([01][0-9]|2[0-3]):[0-5][0-9]$/) == null)
+		return { ok: false, message: '熄灯开始时间格式应为 HH:MM' };
+	if (match(end, /^([01][0-9]|2[0-3]):[0-5][0-9]$/) == null)
+		return { ok: false, message: '开灯结束时间格式应为 HH:MM' };
+	if (manual_hold != '' && match(manual_hold, /^(0|[1-9][0-9]{0,3})$/) == null)
+		return { ok: false, message: '手动覆盖保持时间必须是 0-1440 的整数分钟' };
+	if (manual_hold != '' && +manual_hold > 1440)
+		return { ok: false, message: '手动覆盖保持时间不能超过 1440 分钟' };
+
+	let cmd = 'uci -q set ledschedule.main.enabled=' + enabled;
+	cmd += " && uci -q set ledschedule.main.off_start='" + start + "'";
+	cmd += " && uci -q set ledschedule.main.off_end='" + end + "'";
+	if (manual_hold != '')
+		cmd += ' && uci -q set ledschedule.main.manual_hold=' + manual_hold;
+	cmd += ' && uci -q commit ledschedule';
+
+	let res = run_command(cmd);
+	if (res.code != 0)
+		return { ok: false, message: trim(res.output) || ('保存定时设置失败，uci 退出码 ' + res.code) };
+
+	res = run_command('/etc/init.d/ledschedule reload');
+	if (res.code != 0)
+		return { ok: false, message: trim(res.output) || ('ledschedule reload 退出码 ' + res.code) };
+
+	return { ok: true, output: res.output };
+}
+
 const methods = {
 	status: {
 		call: function() {
@@ -101,6 +136,14 @@ const methods = {
 		args: { action: '' },
 		call: function(request) {
 			return do_led_action(request.args.action);
+		}
+	},
+
+	led_schedule: {
+		args: { enabled: '', start: '', end: '', manual_hold: '' },
+		call: function(request) {
+			return set_led_schedule(request.args.enabled, request.args.start,
+				request.args.end, request.args.manual_hold);
 		}
 	}
 };

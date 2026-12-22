@@ -30,6 +30,13 @@ var callLedAction = rpc.declare({
 	expect: { '': {} }
 });
 
+var callLedSchedule = rpc.declare({
+	object: 'luci.wtmodem',
+	method: 'led_schedule',
+	params: ['enabled', 'start', 'end', 'manual_hold'],
+	expect: { '': {} }
+});
+
 var FAN_MODE_OPTIONS = [
 	['smart', _('智能温控')],
 	['auto', _('自动曲线')],
@@ -157,6 +164,10 @@ function parseLed(text) {
 	var res = {
 		schedule: '',
 		service: '',
+		enabled: true,
+		offStart: '00:00',
+		offEnd: '06:00',
+		manualHold: '60',
 		modeRaw: '',
 		modeKey: null,
 		state: '',
@@ -166,10 +177,21 @@ function parseLed(text) {
 	for (var i = 0; i < lines.length; i++) {
 		var line = lines[i];
 		var m;
-		if ((m = line.match(/^熄灯时段\s*:\s*(.*)$/)))
+		if ((m = line.match(/^熄灯时段\s*:\s*(.*)$/))) {
 			res.schedule = m[1].trim();
-		else if ((m = line.match(/^服务开关\s*:\s*(.*)$/)))
+			var sm = res.schedule.match(/^([0-2]\d:[0-5]\d)\s*->\s*([0-2]\d:[0-5]\d)/);
+			if (sm) {
+				res.offStart = sm[1];
+				res.offEnd = sm[2];
+			}
+		}
+		else if ((m = line.match(/^服务开关\s*:\s*(.*)$/))) {
 			res.service = m[1].trim();
+			res.enabled = /^enabled\b/.test(res.service);
+			var hm = res.service.match(/手动覆盖上限\s*(\d+)\s*分钟/);
+			if (hm)
+				res.manualHold = hm[1];
+		}
 		else if ((m = line.match(/^当前模式\s*:\s*(.*)$/))) {
 			res.modeRaw = m[1].trim();
 			res.modeKey = ledModeKey(res.modeRaw);
@@ -385,6 +407,43 @@ return view.extend({
 			]);
 		});
 
+		var schedEnabled = E('input', {
+			'type': 'checkbox',
+			'id': 'fanled-sched-enabled',
+			'checked': led.enabled ? 'checked' : null
+		});
+		var schedStart = E('input', {
+			'type': 'time',
+			'class': 'cbi-input-text',
+			'id': 'fanled-sched-start',
+			'style': 'width:8em',
+			'value': led.offStart || '00:00'
+		});
+		var schedEnd = E('input', {
+			'type': 'time',
+			'class': 'cbi-input-text',
+			'id': 'fanled-sched-end',
+			'style': 'width:8em',
+			'value': led.offEnd || '06:00'
+		});
+		var schedHold = E('input', {
+			'type': 'number',
+			'class': 'cbi-input-text',
+			'id': 'fanled-sched-hold',
+			'min': '0',
+			'max': '1440',
+			'step': '1',
+			'style': 'width:6em',
+			'value': led.manualHold || '60'
+		});
+		var schedApplyBtn = E('button', {
+			'class': 'btn cbi-button cbi-button-action',
+			'id': 'fanled-sched-apply',
+			'click': function(ev) {
+				self.handleScheduleApply(ev.currentTarget);
+			}
+		}, _('保存定时设置'));
+
 			var sections = [
 				E('h2', {}, _('LED / 风扇控制')),
 				E('p', {}, _('查看并控制 NRadio C8 内置风扇、4 颗面板指示灯，以及 lan1-3 / lan4 四个 RJ45 网口的 link/act 灯；状态来自 /usr/bin/fanctl 与 /usr/bin/ledctl。')),
@@ -459,6 +518,47 @@ return view.extend({
 				E('div', { 'class': 'alert-message warning' },
 					_('受控 LED 共 8 颗：4 颗面板灯（blue:power / blue:indicator-0 / blue:indicator-1 / blue:wlan）+ 4 颗 RJ45 端口灯（lan1-3 对应 MT7531 内置 PHY，lan4 2.5G 口对应 GPY211C；每口单灯）。eth1 是板内 5G 模组链路，不是外露网口。关灯清空 PHY LED 事件位，恢复时写回全速 link/act 配置。'))
 			]));
+
+		sections.push(E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('定时开关灯')),
+			E('table', { 'class': 'table' }, [
+				E('tbody', {}, [
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td left', 'width': '32%' }, _('启用每日定时熄灯')),
+						E('td', { 'class': 'td left' }, [
+							schedEnabled,
+							E('div', { 'class': 'cbi-value-description' },
+								_('开启：时段内自动关灯、时段外自动开灯；关闭：ledschedule 不干预灯光。'))
+						])
+					]),
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td left' }, _('熄灯开始 / 开灯结束')),
+						E('td', { 'class': 'td left' }, [
+							schedStart,
+							' → ',
+							schedEnd,
+							E('div', { 'class': 'cbi-value-description' },
+								_('本地时间 HH:MM，支持跨零点（例如 22:30 → 07:00）；开始与结束相同视为不启用定时。'))
+						])
+					]),
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td left' }, _('手动覆盖保持（分钟）')),
+						E('td', { 'class': 'td left' }, [
+							schedHold,
+							' ',
+							E('span', { 'class': 'cbi-value-description' },
+								_('临时关灯/开灯的最长保持时间；0 = 保持到下一个时段边界（最长 1440）。'))
+						])
+					]),
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td left' }, _('应用')),
+						E('td', { 'class': 'td left' }, [
+							schedApplyBtn
+						])
+					])
+				])
+			])
+		]));
 
 			sections.push(E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, _('面板 / RJ45 端口 LED 控制')),
@@ -605,6 +705,35 @@ return view.extend({
 		}
 		return this.executeAction(_('设置手动占空比'), function() {
 			return callFanSet(raw);
+		}, btn);
+	},
+
+	handleScheduleApply: function(btn) {
+		var enEl = document.getElementById('fanled-sched-enabled');
+		var startEl = document.getElementById('fanled-sched-start');
+		var endEl = document.getElementById('fanled-sched-end');
+		var holdEl = document.getElementById('fanled-sched-hold');
+		var enabled = (enEl && enEl.checked) ? '1' : '0';
+		var start = startEl ? String(startEl.value || '').trim() : '';
+		var end = endEl ? String(endEl.value || '').trim() : '';
+		var hold = holdEl ? String(holdEl.value || '').trim() : '';
+		var hmRe = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+		if (!hmRe.test(start) || !hmRe.test(end)) {
+			this.setNotice('error', _('时间格式应为 HH:MM'));
+			return;
+		}
+		if (enabled === '1' && start === end) {
+			this.setNotice('error', _('熄灯开始和结束时间不能相同；如需关闭定时请取消勾选“启用每日定时熄灯”'));
+			return;
+		}
+		if (!/^(0|[1-9][0-9]*)$/.test(hold) || parseInt(hold, 10) > 1440) {
+			this.setNotice('error', _('手动覆盖保持时间必须是 0-1440 的整数分钟'));
+			return;
+		}
+		var self = this;
+		return this.executeAction(_('保存定时设置'), function() {
+			return callLedSchedule(enabled, start, end, hold);
 		}, btn);
 	},
 

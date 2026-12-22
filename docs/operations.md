@@ -161,29 +161,32 @@ logread -e ledctl            # 应看到 “已重载：22:30-07:00 关灯 ...�
 
 时段支持跨零点（`option off_start '22:30'` + `option off_end '07:00'`）；
 `off_start == off_end` 视为关闭该功能。LuCI 的内置蜂窝/模组设定 → **LED/风扇**
-页签也提供临时关灯/开灯/恢复自动/永久关闭按钮，对应原厂 Mwrt 的“LED/风扇”页签。
+页签也提供临时关灯/开灯/恢复自动/永久关闭按钮，以及“定时开关灯”设置区
+（启用每日定时、熄灯开始/开灯结束 HH:MM、手动覆盖保持分钟数；保存后经
+`rpcd ucode` 写 `ledschedule` UCI 并 reload 守护进程，即时生效）。
 
 ### 关于网口（RJ45）LED
 
-网口灯由 **MT7531 交换芯片的 LED 引脚**驱动，**当前固件没有任何软件通路**，已实测确认：
+C8-688 外露 **4 个 RJ45 网口**：lan1/lan2/lan3（3×1G，MT7531 内置 PHY）+ lan4
+（2.5G，MT7531 port5 + GPY211C）。每个网口只有 **1 颗** link/act 灯（另有 4 颗面板
+GPIO 灯），共 **8 颗**受控 LED；`eth1`（gmac1 + GPY211C@0x15）是板内连接 5G 模组的
+链路，不是外露网口，不单独暴露端口灯。
 
-1. 内核无 mt7530 LED 支持（`/proc/kallsyms` 里 59 个 `mt7530_*` 符号，LED 相关为 0）；
-2. DTS 的 `switch@1f`（`mediatek,mt7531`）下没有 `leds` 子节点；
-3. 没有 switch LED trigger 模块（`/sys/class/leds/*/trigger` 只有
-   `none/timer/heartbeat/default-on/netdev/pattern/mmc0/phy*`；`.config` 里只开了
-   `kmod-ledtrig-gpio`/`-network`）。
+软件通路由本仓库新增：
 
-所以网口灯目前就是硬件默认的 link/act，**关不掉**。脚本已预留自动探测：`option auto_eth_leds '1'`
-会扫描 `/sys/class/leds` 中名字或 `device_name` 匹配 `lan*/wan*/eth*` 的灯，将来 DTS + 内核
-补齐后无需改配置就会自动纳入熄灯范围（现在为空操作）。
+1. `patches/0001-nradio-c8-688-wt9104-dts.patch`：为 swphy1/2/3 与 lan4 phy5 各加
+   一个 `leds/led@0` 子节点（`self` 仅一颗）；`mediatek,led-config` 配置 MT7531
+   内置 PHY LED 寄存器。
+2. `patches/kernel-6.12/745-net-phy-mediatek-ge-add-mt7531-led-support.patch`：在
+   MT7531 PHY 驱动条目注册 `.led_brightness_set`；关灯清事件位（`0xc000/0`），
+   开灯写回全速 link/act（`0xc007/0x3f`）；同时驱动 LED0/LED1 两路引脚以兼容板载
+   单灯接线。
+3. `patches/kernel-6.12/746-net-phy-mxl-gpy-restore-led-link-activity.patch`：GPY211C
+   关灯清 HWCONTROL/VSPEC1_LED，开灯恢复 `VSPEC1_LED=0x0370` 与低有效硬件控制。
 
-补充对照：原厂 NROS / Mwrt 也只控制 **4 颗面板 GPIO 灯**（`hc:blue:status/cmode4/cmode5/wifi`），
-两家 DTB 的 `switch@1f` 都没有 `leds` 子节点，原厂固件也没有 MT7531 端口灯控制命令；
-它们的“灯光控制”同样是面板灯全开/全关/定时/恢复，不是每个 RJ45 口的灯。
-
-> 若要真正控制 RJ45 网口灯：仅在 `switch@1f` 加 `leds` 子节点不够——当前 6.12 内核的
-> `mt7530.c` 只对 MT7530 做 LED GPIO/leds 初始化，MT7531 不走这段，需要补 MT7531 LED
-> 驱动或做寄存器级控制并实机验证。
+`/sys/class/leds` 会出现 4 颗网口灯：`mt7530_dsa-0:01/02/03:green:lan` 与
+`mdio-bus:05:green:lan`，`ledctl` 的 `auto_eth_leds` 会自动纳入；关灯/恢复 link 不掉。
+原厂 NROS/Mwrt 只控制面板 4 颗 GPIO 灯，网口灯硬件默认即可工作，没有端口灯控制命令。
 
 
 ---

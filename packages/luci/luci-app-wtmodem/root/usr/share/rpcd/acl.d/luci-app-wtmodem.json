@@ -8,7 +8,7 @@
 		},
 		"write": {
 			"ubus": {
-				"luci.wtmodem": [ "fan_mode", "fan_set", "led_action" ]
+				"luci.wtmodem": [ "fan_mode", "fan_set", "led_action", "led_schedule" ]
 			}
 		}
 	}
