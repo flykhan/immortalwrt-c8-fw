@@ -90,7 +90,7 @@
 
 补丁与包的设计依据见 `docs/RFC-nradio-c8-native-firmware.md`（RFC-001）与
 `docs/RFC-002-led-fan-packaging.md`（RFC-002）、`docs/RFC-003-gateway-services.md`（RFC-003，
-mDNS(DNS-SD) / NTP Server / DAWN）。组 Mesh 结论与后续路线见 [`docs/mesh-components-notes.md`](docs/mesh-components-notes.md)。
+mDNS(DNS-SD) / NTP Server / DAWN）。组 Mesh 结论与后续路线见 [`docs/mesh-components-notes.md`](docs/mesh-components-notes.md)；多线（mwan3）实施规划见 [`docs/RFC-004-multiwan-aggregation.md`](docs/RFC-004-multiwan-aggregation.md)。
 `patches/` 里两条机型补丁均已实机验证（2026-10-01 首刷）：
 `board_name=nradio,c8-668gl`，DTS 的按键 / LED / `gpio-export` 全部按预期注册。
 lan4（MT7531 port5 / GPY211C）的 SGMII 极性修复见 `patches/kernel-6.12/`，
