@@ -24,12 +24,12 @@
 | 机型代号 | `nradio,c8-668gl`（`mediatek/filogic` target） |
 | SoC | MediaTek MT7981（2× Cortex-A53） |
 | 内存 / 存储 | 1 GB DDR + 8 GB eMMC（GPT，A/B 双槽） |
-| 交换 | MT7531（lan1/2/3 + lan4=2.5G）+ gmac1 2.5G（WAN，接 5G 模组） |
+| 交换 / 网口 | **4 个 RJ45**：MT7531 lan1/2/3（3×1G LAN）+ lan4（2.5G WAN/LAN 复用，MT7531 port5 + GPY211C）；gmac1 2.5G（`eth1`）为板内 5G 模组链路，不是外露网口 |
 | WiFi | MT7981 内置 2×2 双频（2.4G + 5G），mt76 驱动 |
 | 5G 模组 | **TD Tech MT5700M-CN**（USB `3466:3301`，UNISOC 体系） |
 | 模组接口 | 2× cdc_ncm（`eth2`，备用数据面）+ 5× usbserial（`ttyUSB0..4`，**AT = ttyUSB1 @115200**） |
 | 模组控制 | 串口 AT，或模块自带 **AT-over-TCP `192.168.8.1:20249`**（数据面 `eth1` 可达） |
-| 按键 / LED | `reset`(pio1) + `wps`(pio9)；面板 LED：status(10)/cmode5(11)/cmode4(12)/wifi(34) |
+| 按键 / LED | `reset`(pio1) + `wps`(pio9)；面板 LED 4 颗：status(10)/cmode5(11)/cmode4(12)/wifi(34)；RJ45 每个网口 1 颗 link/act 灯（共 4 颗），合计 8 颗 LED |
 | 其它 GPIO | cpe-pwr(31)、cpe-sel0(29)、cpe-sel1(30)、fan-hw(27)、fan-fg(28)、PWM 风扇(25 kHz) |
 | 默认网络 | LAN `192.168.66.1`，hostname `C8`，时区 CST-8 |
 
@@ -79,10 +79,10 @@
 
 | 路径 | 内容 |
 |---|---|
-| `patches/` | 机型 DTS 修正（WiFi LED pio13→**34**、`cpe-sel1`、`fan-hw`/`fan-fg`、`pwm-fan`）与 `bdinfo fac_mac` 修复；`patches/kernel-6.12/` 为 lan4 / MT7531 SGMII 极性修复（MediaTek 官方补丁适配 6.12.103） |
+| `patches/` | 机型 DTS 修正（WiFi LED pio13→**34**、`cpe-sel1`、`fan-hw`/`fan-fg`、`pwm-fan`、4 网口各 1 颗 PHY LED）与 `bdinfo fac_mac` 修复；`patches/kernel-6.12/` 含 lan4 / MT7531 SGMII 极性修复及 745/746 MT7531/GPY211C LED 控制 |
 | `files/` | 首启默认值；默认 APK 源（USTC 镜像；官方源作为注释 fallback）；MT5700M 工具链（`mt5700-at` / `-status` / `-simsel` / `-sms` / `-passthrough` / `-wan-check` 等）与自写 init/hotplug；`wifi-survey` 无线实测 |
 | `packages/` | 本地 apk 包：`fanctl`（风扇温控）、`ledctl`（夜间熄灯）、`luci-app-wtmodem`、`luci-app-cellscan`、`luci-app-nradio-slot`（官方系统 A/B 槽切换） |
-| `.config` | 裁剪后的软件包集合 + 机型 profile |
+| `.config` | 裁剪后的软件包集合 + 机型 profile；已内置 `adblock-fast` + LuCI 中文包（默认启用 Hagezi Pro + Adguard CNAME） |
 | `scripts/fetch-openclash-core.sh` | CI 下载并校验 Mihomo Meta 核心（版本与 SHA-256 固定），安装到 `/etc/openclash/core/clash_meta` |
 | `scripts/verify-config.sh` / `verify-build.sh` | 编译前检查 `.config`；编译后检查内核配置、`tun.ko`/`nft_tproxy.ko`、OpenClash 核心与默认配置 |
 | `.github/` | 构建 workflow 与宿主 apt 依赖清单（`apt-deps.txt`）；CI 额外执行核心下载、内核补丁安装与前后校验 |
@@ -90,7 +90,7 @@
 
 补丁与包的设计依据见 `docs/RFC-nradio-c8-native-firmware.md`（RFC-001）与
 `docs/RFC-002-led-fan-packaging.md`（RFC-002）、`docs/RFC-003-gateway-services.md`（RFC-003，
-mDNS(DNS-SD) / NTP Server / DAWN）。
+mDNS(DNS-SD) / NTP Server / DAWN）。组 Mesh 结论与后续路线见 [`docs/mesh-components-notes.md`](docs/mesh-components-notes.md)。
 `patches/` 里两条机型补丁均已实机验证（2026-10-01 首刷）：
 `board_name=nradio,c8-668gl`，DTS 的按键 / LED / `gpio-export` 全部按预期注册。
 lan4（MT7531 port5 / GPY211C）的 SGMII 极性修复见 `patches/kernel-6.12/`，
