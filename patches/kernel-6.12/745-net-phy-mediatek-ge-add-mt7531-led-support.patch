@@ -1,5 +1,5 @@
 diff --git a/drivers/net/phy/mediatek/mtk-ge.c b/drivers/net/phy/mediatek/mtk-ge.c
-index 4a21753..aef34b8 100644
+index 4a21753..11f96c2 100644
 --- a/drivers/net/phy/mediatek/mtk-ge.c
 +++ b/drivers/net/phy/mediatek/mtk-ge.c
 @@ -1,6 +1,7 @@
@@ -10,7 +10,7 @@ index 4a21753..aef34b8 100644
  #include <linux/module.h>
  #include <linux/phy.h>
  
-@@ -158,6 +159,53 @@ static int mt7531_phy_config_init(struct phy_device *phydev)
+@@ -158,6 +159,66 @@ static int mt7531_phy_config_init(struct phy_device *phydev)
  	return 0;
  }
  
@@ -49,26 +49,39 @@ index 4a21753..aef34b8 100644
 +	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2, 0x23, 0x1400);
 +	if (ret)
 +		return ret;
++
++	/* C8-688 has a single LED per RJ45 port; drive both MT7531 LED
++	 * pins identically so the wired pin is controlled regardless of
++	 * which pin the board designer chose.
++	 */
 +	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2,
-+			    index ? MTK_PHY_LED1_ON_CTRL : MTK_PHY_LED0_ON_CTRL,
-+			    on);
++			    MTK_PHY_LED0_ON_CTRL, on);
++	if (ret)
++		return ret;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2,
++			    MTK_PHY_LED0_BLINK_CTRL, blink);
++	if (ret)
++		return ret;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2,
++			    MTK_PHY_LED1_ON_CTRL, on);
++	if (ret)
++		return ret;
++	ret = phy_write_mmd(phydev, MDIO_MMD_VEND2,
++			    MTK_PHY_LED1_BLINK_CTRL, blink);
 +	if (ret)
 +		return ret;
 +
-+	return phy_write_mmd(phydev, MDIO_MMD_VEND2,
-+			     index ? MTK_PHY_LED1_BLINK_CTRL :
-+				     MTK_PHY_LED0_BLINK_CTRL,
-+			     blink);
++	return 0;
 +}
 +
  static struct phy_driver mtk_gephy_driver[] = {
  	{
  		PHY_ID_MATCH_EXACT(MTK_GPHY_ID_MT7530),
-@@ -173,6 +221,7 @@ static struct phy_driver mtk_gephy_driver[] = {
+@@ -187,6 +248,7 @@ static struct phy_driver mtk_gephy_driver[] = {
  		.resume		= genphy_resume,
  		.read_page	= mtk_phy_read_page,
  		.write_page	= mtk_phy_write_page,
 +		.led_brightness_set = mt7531_phy_led_brightness_set,
  	},
- 	{
- 		PHY_ID_MATCH_EXACT(MTK_GPHY_ID_MT7531),
+ };
+ 

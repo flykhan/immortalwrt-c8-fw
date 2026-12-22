@@ -273,8 +273,12 @@ return view.extend({
 			fanError: null,
 			ledError: null
 		};
+		this.noticeNode = E('div', { 'class': 'nradio-ledfan-notice' });
+		this.contentNode = E('div', {});
+		this.contentNode.appendChild(this.renderContent(this.status));
 		this.rootNode = E('div', { 'class': 'nradio-ledfan' }, [
-			this.renderContent(this.status)
+			this.noticeNode,
+			this.contentNode
 		]);
 		return this.rootNode;
 	},
@@ -453,7 +457,7 @@ return view.extend({
 				E('tbody', {}, ledRows)
 			]),
 				E('div', { 'class': 'alert-message warning' },
-					_('受控 LED 共 8 颗：4 颗面板灯（blue:power / blue:indicator-0 / blue:indicator-1 / blue:wlan）+ 4 颗 RJ45 端口灯（lan1-3 对应 MT7531 内置 PHY 的 LED0，lan4 2.5G 口对应 GPY211C 的 LED0）。eth1 是板内 5G 模组链路，不是外露网口。关灯清空 PHY LED 事件位，恢复时写回全速 link/act 配置。'))
+					_('受控 LED 共 8 颗：4 颗面板灯（blue:power / blue:indicator-0 / blue:indicator-1 / blue:wlan）+ 4 颗 RJ45 端口灯（lan1-3 对应 MT7531 内置 PHY，lan4 2.5G 口对应 GPY211C；每口单灯）。eth1 是板内 5G 模组链路，不是外露网口。关灯清空 PHY LED 事件位，恢复时写回全速 link/act 配置。'))
 			]));
 
 			sections.push(E('div', { 'class': 'cbi-section' }, [
@@ -475,16 +479,43 @@ return view.extend({
 		var self = this;
 		return loadStatus().then(function(status) {
 			self.status = status;
-			if (self.rootNode) {
-				while (self.rootNode.firstChild)
-					self.rootNode.removeChild(self.rootNode.firstChild);
-				self.rootNode.appendChild(self.renderContent(status));
+			if (self.contentNode) {
+				while (self.contentNode.firstChild)
+					self.contentNode.removeChild(self.contentNode.firstChild);
+				self.contentNode.appendChild(self.renderContent(status));
 			}
 		});
 	},
 
+	setNotice: function(type, message) {
+		var self = this;
+		if (this.noticeTimer) {
+			clearTimeout(this.noticeTimer);
+			this.noticeTimer = null;
+		}
+		if (!this.noticeNode)
+			return;
+		while (this.noticeNode.firstChild)
+			this.noticeNode.removeChild(this.noticeNode.firstChild);
+		if (!message)
+			return;
+		this.noticeNode.appendChild(E('div', {
+			'class': 'alert-message ' + (type === 'error' ? 'error' : 'success')
+		}, message));
+		this.noticeTimer = setTimeout(function() {
+			if (self.noticeNode) {
+				while (self.noticeNode.firstChild)
+					self.noticeNode.removeChild(self.noticeNode.firstChild);
+			}
+			self.noticeTimer = null;
+		}, 4000);
+	},
+
 	executeAction: function(title, callFn, btn) {
 		var self = this;
+		if (this.busy)
+			return Promise.resolve();
+		this.busy = true;
 		if (btn) {
 			btn.disabled = true;
 			btn.classList.add('spinning');
@@ -492,24 +523,30 @@ return view.extend({
 		return callFn().then(function(res) {
 			res = res || {};
 			if (res.ok !== true) {
+				self.busy = false;
 				if (btn) {
 					btn.disabled = false;
 					btn.classList.remove('spinning');
 				}
-				ui.addNotification(null, E('p', {},
-					_('%s失败：%s').format(title, res.message || _('未知错误'))), 'error');
+				self.setNotice('error',
+					_('%s失败：%s').format(title, res.message || _('未知错误')));
 				return;
 			}
-			ui.addNotification(null, E('p', {}, _('%s成功').format(title)), 'info');
-			return self.refresh();
+			self.setNotice('success', _('%s成功').format(title));
+			return self.refresh().then(function() {
+				self.busy = false;
+			}, function(err) {
+				self.busy = false;
+				throw err;
+			});
 		}).catch(function(err) {
+			self.busy = false;
 			if (btn) {
 				btn.disabled = false;
 				btn.classList.remove('spinning');
 			}
 			var message = (err && err.message) ? err.message : String(err);
-			ui.addNotification(null, E('p', {},
-				_('%s失败：%s').format(title, message)), 'error');
+			self.setNotice('error', _('%s失败：%s').format(title, message));
 		});
 	},
 
@@ -538,7 +575,7 @@ return view.extend({
 		var mode = select ? select.value : '';
 		var self = this;
 		if (!mode) {
-			ui.addNotification(null, E('p', {}, _('请选择风扇模式')), 'error');
+			this.setNotice('error', _('请选择风扇模式'));
 			return;
 		}
 		if (mode === 'off') {
@@ -563,7 +600,7 @@ return view.extend({
 		var input = document.getElementById('fanled-fan-pct');
 		var raw = input ? String(input.value).trim() : '';
 		if (!FAN_MODE_RE.test(raw)) {
-			ui.addNotification(null, E('p', {}, _('请输入 0-100 的整数占空比')), 'error');
+			this.setNotice('error', _('请输入 0-100 的整数占空比'));
 			return;
 		}
 		return this.executeAction(_('设置手动占空比'), function() {
