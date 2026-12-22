@@ -32,7 +32,8 @@ LUCI_DESCRIPTION:=内置蜂窝控制器：模组状态/信号/小区/温度/SIM/
 	裁剪版，只做只读展示；数据面由本仓库的 mt5700-* 负责。
 LUCI_PKGARCH:=all
 # luasrc/ 存在时 luci.mk 会自动补 +luci-lua-runtime；这里显式声明另一半个兼容层
-LUCI_DEPENDS:=+luci-compat +luci-lib-nixio
+# LED/风扇页使用 rpcd ucode 插件固定调用 fanctl/ledctl（不暴露任意命令拼接）
+LUCI_DEPENDS:=+luci-compat +luci-lib-nixio +rpcd-mod-ucode +ucode-mod-fs
 
 include $(TOPDIR)/feeds/luci/luci.mk
 

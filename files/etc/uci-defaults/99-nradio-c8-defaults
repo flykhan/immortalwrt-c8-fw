@@ -151,4 +151,16 @@ uci -q commit system
 # 对比：avahi-dbus-daemon 全家桶（含 dbus）约 485 KB，且有“与 umdns 抢 5353”的互斥问题。
 # 将来若要跨 VLAN 反射 mDNS，再加 `mdns-repeater`（约 6 KB）即可，见 docs/RFC-003。
 
+# ---- adblock-fast 广告过滤（默认启用 Hagezi Pro + Adguard CNAME Trackers）----
+if [ -f /etc/config/adblock-fast ]; then
+	uci -q set adblock-fast.config.enabled='1'
+	for s in $(uci -q show adblock-fast 2>/dev/null | sed -n "s/^adblock-fast\.\([^.=]*\)\.name='\(Hagezi - Pro\|AdguardTeam - CNAME Trackers\)'$/\1/p"); do
+		uci -q set "adblock-fast.$s.enabled=1"
+	done
+	uci -q commit adblock-fast
+fi
+if [ -x /etc/init.d/adblock-fast ]; then
+	/etc/init.d/adblock-fast enable >/dev/null 2>&1 || true
+fi
+
 exit 0

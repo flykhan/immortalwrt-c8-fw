@@ -25,3 +25,16 @@ MT7531 port5（`2500base-x` 接 GPY211C），会出现链路 up 但无流量；M
 
 如果 lan4 验证失败，可先移除 workflow 中该复制步骤（或删除本目录补丁）重建，
 回退到上游默认行为。
+
+## RJ45 网口 link/act LED 控制（2026-12-22 新增）
+
+- `745-net-phy-mediatek-ge-add-mt7531-led-support.patch`：给 `mtk-ge.c` 的 MT7531 内部 PHY
+  （lan1-3）补上 phylib LED hooks；关灯时保存 `MMD VEND2` 的 `LED0/1_ON_CTRL` 与
+  `BLINK_CTRL`，开灯时恢复原始 link/act 路由（不会变成 FORCE_ON）；同时修正 `mtk.h`
+  中 `MTK_GPHY_LED_TX_BLINK_SET` 误用 RX 位的问题。
+- `746-net-phy-mxl-gpy-restore-led-link-activity.patch`：给外部 GPY211C（lan4 与 WAN/eth1）
+  的 `mxl-gpy.c` 做同样的 LED 寄存器保存/恢复，`echo 0/1 > brightness` 即关/恢复
+  link/act；不改变原有 netdev trigger/hw_control 能力。
+- 配合 `patches/0001` 中 `switch@1f` 的 `mdio` 子节点与 5 个 PHY 的 `leds` 子节点，
+  启动后 `/sys/class/leds` 会出现 `mt7530_dsa-0:0{1,2,3}:*:lan`、`mdio-bus:05:*:lan`、
+  `mdio-bus:15:*:wan`；`ledctl` 的 `auto_eth_leds=1` 会自动纳入熄灯/恢复范围。

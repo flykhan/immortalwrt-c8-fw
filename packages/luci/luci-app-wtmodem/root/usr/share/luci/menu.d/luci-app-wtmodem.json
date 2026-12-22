@@ -1,0 +1,13 @@
+{
+	"admin/system/nradio_ledfan": {
+		"title": "LED/风扇",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "nradio-ctl/fanled"
+		},
+		"depends": {
+			"acl": [ "luci-app-wtmodem" ]
+		}
+	}
+}

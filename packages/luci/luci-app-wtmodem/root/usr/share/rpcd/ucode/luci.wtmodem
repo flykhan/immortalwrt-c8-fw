@@ -1,0 +1,108 @@
+'use strict';
+
+import { popen } from 'fs';
+
+const FANCTL = '/usr/bin/fanctl';
+const LEDCTL = '/usr/bin/ledctl';
+
+function run_command(cmd) {
+	try {
+		const fd = popen(cmd + ' 2>&1');
+		if (!fd)
+			return { code: -1, output: '' };
+		const output = fd.read('all');
+		const code = fd.close();
+		return { code: code, output: (output == null) ? '' : output };
+	} catch (e) {
+		return { code: -1, output: (e && e.message) ? e.message : '' };
+	}
+}
+
+function get_status() {
+	const fan = run_command(FANCTL + ' status');
+	const led = run_command(LEDCTL + ' status');
+	return {
+		fan: { code: fan.code, output: fan.output },
+		led: { code: led.code, output: led.output }
+	};
+}
+
+function set_fan_mode(mode) {
+	switch (mode) {
+	case 'auto':
+	case 'smart':
+	case 'off':
+	case '0':
+	case '1':
+	case '2':
+	case '3':
+	case 'manual':
+		break;
+	default:
+		return { ok: false, message: '无效的风扇模式' };
+	}
+
+	const res = run_command(FANCTL + ' mode ' + mode);
+	if (res.code != 0)
+		return { ok: false, message: trim(res.output) || ('fanctl 退出码 ' + res.code) };
+	return { ok: true, output: res.output };
+}
+
+function set_fan_pct(pct) {
+	pct = '' + pct;
+	if (match(pct, /^(100|[0-9]|[1-9][0-9])$/) == null)
+		return { ok: false, message: '占空比必须是 0-100 的整数' };
+
+	const res = run_command(FANCTL + ' set ' + pct);
+	if (res.code != 0)
+		return { ok: false, message: trim(res.output) || ('fanctl 退出码 ' + res.code) };
+	return { ok: true, output: res.output };
+}
+
+function do_led_action(action) {
+	switch (action) {
+	case 'off':
+	case 'on':
+	case 'auto':
+	case 'permanent-off':
+		break;
+	default:
+		return { ok: false, message: '无效的灯光操作' };
+	}
+
+	const res = run_command(LEDCTL + ' ' + action);
+	if (res.code != 0)
+		return { ok: false, message: trim(res.output) || ('ledctl 退出码 ' + res.code) };
+	return { ok: true, output: res.output };
+}
+
+const methods = {
+	status: {
+		call: function() {
+			return get_status();
+		}
+	},
+
+	fan_mode: {
+		args: { mode: '' },
+		call: function(request) {
+			return set_fan_mode(request.args.mode);
+		}
+	},
+
+	fan_set: {
+		args: { pct: '' },
+		call: function(request) {
+			return set_fan_pct(request.args.pct);
+		}
+	},
+
+	led_action: {
+		args: { action: '' },
+		call: function(request) {
+			return do_led_action(request.args.action);
+		}
+	}
+};
+
+return { 'luci.wtmodem': methods };

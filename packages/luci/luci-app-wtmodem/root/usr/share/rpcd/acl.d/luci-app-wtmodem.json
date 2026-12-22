@@ -1,0 +1,15 @@
+{
+	"luci-app-wtmodem": {
+		"description": "Grant access to NRadio LED/fan status and fixed control actions",
+		"read": {
+			"ubus": {
+				"luci.wtmodem": [ "status" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.wtmodem": [ "fan_mode", "fan_set", "led_action" ]
+			}
+		}
+	}
+}

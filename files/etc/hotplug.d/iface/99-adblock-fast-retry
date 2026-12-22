@@ -1,0 +1,15 @@
+#!/bin/sh
+# 等 5G/有线/wisp 与 OpenClash DNS 就绪后再启动 adblock-fast；
+# 首次启动 S20 时默认路由/OpenClash 可能尚未就绪，这里兜底重试一次。
+case "$INTERFACE" in
+	wisp|wan|wan6|wanwired) ;;
+	*) exit 0 ;;
+esac
+(
+	for i in $(seq 1 30); do
+		pgrep -f '/etc/openclash/clash' >/dev/null 2>&1 && break
+		sleep 2
+	done
+	[ -s /var/run/adblock-fast/dnsmasq.servers ] || /etc/init.d/adblock-fast start
+) >/dev/null 2>&1 &
+exit 0

@@ -114,7 +114,9 @@ collect_eth_leds() {
 				case "$dev" in lan*|wan*|eth*) ;; *) continue ;; esac
 				;;
 		esac
-		leds="$leds $n|__svc__"
+		# PHY LED（RJ45 网口 link/act）：开灯时写 brightness=1；
+		# 内核 mtk-ge / mxl-gpy 补丁会在关灯时保存原寄存器并在开灯时恢复 link/act。
+		leds="$leds $n|1"
 	done
 	echo "$leds"
 }

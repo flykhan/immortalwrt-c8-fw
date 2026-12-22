@@ -1,0 +1,37 @@
+diff --git a/drivers/net/phy/mxl-gpy.c b/drivers/net/phy/mxl-gpy.c
+index b39fc8f..0acd77f 100644
+--- a/drivers/net/phy/mxl-gpy.c
++++ b/drivers/net/phy/mxl-gpy.c
+@@ -920,6 +920,32 @@ static int gpy_led_brightness_set(struct phy_device *phydev,
+ 	if (index >= GPY_MAX_LEDS)
+ 		return -EINVAL;
+ 
++	/*
++	 * lan4 on C8-688 wires only LED0 (single LED per RJ45 port).
++	 * Keep the layout deterministic: off clears HWCONTROL/LED event
++	 * data; on restores active-low hardware control of all speeds
++	 * link + TX/RX activity.
++	 */
++	if (index == 0) {
++		if (value == LED_OFF) {
++			ret = phy_modify(phydev, PHY_LED,
++					 PHY_LED_HWCONTROL(0) | PHY_LED_ON(0), 0);
++			if (ret)
++				return ret;
++			return phy_write_mmd(phydev, MDIO_MMD_VEND1,
++					     VSPEC1_LED(0), 0);
++		}
++
++		ret = phy_write_mmd(phydev, MDIO_MMD_VEND1, VSPEC1_LED(0),
++				    (3 << 8) | (7 << 4));
++		if (ret)
++			return ret;
++		return phy_modify(phydev, PHY_LED,
++				  PHY_LED_HWCONTROL(0) | PHY_LED_POLARITY(0) |
++				  PHY_LED_ON(0),
++				  PHY_LED_HWCONTROL(0) | PHY_LED_POLARITY(0));
++	}
++
+ 	/* clear HWCONTROL and set manual LED state */
+ 	ret = phy_modify(phydev, PHY_LED,
+ 			 ((value == LED_OFF) ? PHY_LED_HWCONTROL(index) : 0) |

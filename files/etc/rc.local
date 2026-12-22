@@ -13,4 +13,7 @@ for dev in br-lan eth0 eth1 apclix0 rax0; do
 	[ -e "/sys/class/net/$dev" ] && tc qdisc replace dev "$dev" root fq 2>/dev/null
 done
 
+# adblock-fast 首次启动可能早于网络/OpenClash，延迟兜底启动一次
+( sleep 45; [ -x /etc/init.d/adblock-fast ] && [ ! -s /var/run/adblock-fast/dnsmasq.servers ] && /etc/init.d/adblock-fast start ) >/dev/null 2>&1 &
+
 exit 0
